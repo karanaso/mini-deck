@@ -8,16 +8,37 @@ For the two-image production topology with managed PostgreSQL and object storage
 
 ## Quickstart
 
+Run the published image:
+
+```bash
+docker run -d \
+  --name mini-deck \
+  -p 8080:8080 \
+  -v mini-deck-data:/data \
+  --restart unless-stopped \
+  karanaso/mini-deck:latest
+```
+
+Open <http://localhost:8080>. The first start applies migrations, so give the health check a moment:
+
+```bash
+curl -fsS http://localhost:8080/api/health
+```
+
+This publishes only port `8080` and stores all state in the named volume `mini-deck-data`. Keep using the same volume when you upgrade the image.
+
+### Run from source
+
+To build from this repository instead, use Compose:
+
 ```bash
 docker compose -f compose.single.yml up -d --build --wait
 curl -fsS http://localhost:8080/api/health
 ```
 
-Open <http://localhost:8080>.
-
 The Compose file builds `mini-deck:local`, publishes only port `8080`, and stores all state in the named volume `mini-deck-data`.
 
-To run without Compose:
+To run your local build without Compose:
 
 ```bash
 docker build -t mini-deck:local .
@@ -135,36 +156,37 @@ The named volume `mini-deck-data` is owned by the container user (`1000:1000`). 
 
 ```bash
 sudo install -d -o 1000 -g 1000 /srv/mini-deck
-docker run -d --name mini-deck -p 8080:8080 -v /srv/mini-deck:/data mini-deck:local
+docker run -d --name mini-deck -p 8080:8080 -v /srv/mini-deck:/data karanaso/mini-deck:latest
 ```
 
 ## Backup
 
-Stop the container first so the PGlite data directory is quiescent, then archive the volume. These commands assume the Compose quickstart; if you used `docker run`, use `docker stop mini-deck` and `docker start mini-deck` instead of the Compose commands. On Docker Desktop, the backup directory must be a path shared with Docker (for example, inside the project directory), or the bind mount is denied.
+Stop the container first so the PGlite data directory is quiescent, then archive the volume. These commands assume the `docker run` quickstart; if you used Compose, replace `docker stop`/`docker start` with `docker compose -f compose.single.yml stop`/`start`. On Docker Desktop, the backup directory must be a path shared with Docker (for example, inside the project directory), or the bind mount is denied.
 
 ```bash
 mkdir -p "$HOME/mini-deck-backups"
-docker compose -f compose.single.yml stop
+docker stop mini-deck
 docker run --rm \
   -v mini-deck-data:/data \
   -v "$HOME/mini-deck-backups":/backup \
   alpine tar czf "/backup/mini-deck-$(date +%F-%H%M%S).tgz" -C /data .
-docker compose -f compose.single.yml start
+docker start mini-deck
 ```
 
 Verify the container is healthy again:
 
 ```bash
-docker compose -f compose.single.yml ps
+docker ps --filter name=mini-deck
 curl -fsS http://localhost:8080/api/health
 ```
 
 ## Restore
 
-Restore into a new volume so the original backup remains untouched. Stop the running service first.
+Restore into a new volume so the original backup remains untouched. Stop and remove the running container first, keeping the `mini-deck-data` volume intact.
 
 ```bash
-docker compose -f compose.single.yml down
+docker stop mini-deck
+docker rm mini-deck
 docker volume create mini-deck-data-restored
 docker run --rm \
   -v mini-deck-data-restored:/data \
@@ -179,19 +201,28 @@ docker run -d \
   --name mini-deck-restored \
   -p 8081:8080 \
   -v mini-deck-data-restored:/data \
-  mini-deck:local
+  karanaso/mini-deck:latest
 ```
 
 Open a saved deck link and verify the deck and its images are present. The backup contains the database and the asset files, so both should restore together.
 
 ## Upgrades and rollback
 
+Back up the volume first, then pull the new image and recreate the container with the same volume:
+
 ```bash
-docker compose -f compose.single.yml stop
-# back up the volume first
-docker compose -f compose.single.yml build --pull
-docker compose -f compose.single.yml up -d --wait
+docker pull karanaso/mini-deck:latest
+docker stop mini-deck
+docker rm mini-deck
+docker run -d \
+  --name mini-deck \
+  -p 8080:8080 \
+  -v mini-deck-data:/data \
+  --restart unless-stopped \
+  karanaso/mini-deck:latest
 ```
+
+If you built from source with Compose, run `docker compose -f compose.single.yml stop`, then `docker compose -f compose.single.yml build --pull` and `docker compose -f compose.single.yml up -d --wait`.
 
 Migrations run before the web or collaboration service accepts traffic. If a migration fails, the container exits without serving the app; the logs show the failure.
 

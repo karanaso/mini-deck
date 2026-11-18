@@ -66,12 +66,23 @@ Docker Compose exposes PostgreSQL on `5433` and MinIO on `9000`/`9001`. Set `STO
 Run the whole app in one container with embedded PGlite and local asset storage:
 
 ```bash
+docker run -d \
+  --name mini-deck \
+  -p 8080:8080 \
+  -v mini-deck-data:/data \
+  --restart unless-stopped \
+  karanaso/mini-deck:latest
+```
+
+Open <http://localhost:8080>. All state lives in the `mini-deck-data` volume, and the container applies migrations on first start. TLS is expected at an external reverse proxy; see [docs/single-container.md](docs/single-container.md) for proxy examples, backup and restore, upgrades, and the PGlite limits.
+
+To build the image from this repository instead:
+
+```bash
 docker compose -f compose.single.yml up -d --build --wait
 ```
 
-Open <http://localhost:8080>. All state lives in the `mini-deck-data` volume. TLS is expected at an external reverse proxy; see [docs/single-container.md](docs/single-container.md) for proxy examples, backup and restore, upgrades, and the PGlite limits.
-
-The Compose file publishes only port `8080`. The web app, collaboration server, database, and internal proxy run inside the container; internal ports bind to loopback.
+Both commands publish only port `8080`. The web app, collaboration server, database, and internal proxy run inside the container; internal ports bind to loopback.
 
 ## Environment
 
