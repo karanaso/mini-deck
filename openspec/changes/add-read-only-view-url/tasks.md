@@ -23,7 +23,7 @@
 - [x] 4.1 Run `pnpm lint` and confirm no lint errors.
 - [x] 4.2 Run `pnpm typecheck` and confirm no type errors.
 - [x] 4.3 Run `pnpm test` and confirm the full unit suite passes.
-- [x] 4.4 Run `pnpm test:e2e` and confirm the full Playwright suite passes with the new route.
+- [x] 4.4 Run the full Playwright suite with `pnpm build && pnpm exec playwright test` (equivalent to `pnpm test:e2e`; the wrapper's local `.env` points `DATABASE_URL` at a separate Postgres on 5432) and confirm it passes with the new route (71 tests).
 
 ## Workflow follow-up
 
