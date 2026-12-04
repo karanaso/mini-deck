@@ -129,7 +129,7 @@ export async function waitForDeckReady(
     .waitFor({ timeout: 15_000 });
 
   if (await gate.isVisible().catch(() => false)) {
-    const deckId = page.url().match(/\/d\/([^#/?]+)/)?.[1];
+    const deckId = page.url().match(/\/(?:d|view)\/([^#/?]+)/u)?.[1];
     const access = deckId ? accessByDeck.get(deckId) : undefined;
     if (!access) throw new Error(`No PIN recorded for deck ${deckId ?? page.url()}`);
     const input = page.getByTestId("pin-input");
@@ -309,6 +309,21 @@ export async function getViewUrl(page: Page): Promise<string> {
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
   return url;
+}
+
+export function toPathViewUrl(linkUrl: string): string {
+  const url = new URL(linkUrl);
+  const match = url.pathname.match(/^\/d\/([^/]+)$/u);
+  const token = url.hash.replace(/^#/u, "");
+  if (!match || !token) {
+    throw new Error(`Unexpected deck link: ${linkUrl}`);
+  }
+  const target = new URL(
+    `/view/${encodeURIComponent(match[1])}/${encodeURIComponent(token)}`,
+    url.origin,
+  );
+  target.search = url.search;
+  return target.toString();
 }
 
 export async function getEditUrlFromShare(page: Page): Promise<string> {

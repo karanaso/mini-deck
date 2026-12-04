@@ -1,6 +1,13 @@
 import { expect, test } from "@playwright/test";
 
-import { createDeck, getEditUrlFromShare, getViewUrl, openDeck, waitForDeckReady } from "./helpers";
+import {
+  createDeck,
+  getEditUrlFromShare,
+  getViewUrl,
+  openDeck,
+  toPathViewUrl,
+  waitForDeckReady,
+} from "./helpers";
 
 test("share dialog exposes both links, copies them, and warns about bearer access", async ({
   page,
@@ -113,6 +120,64 @@ test("viewers can open the deck but see no editable recents entry", async ({ pag
   await expect(viewer.getByTestId("recent-deck")).toHaveCount(0);
   await expect(viewer.getByText("No decks yet")).toBeVisible();
   await context.close();
+});
+
+test("path view URL opens read-only, requires the view PIN, and sets protective headers", async ({
+  page,
+  browser,
+}) => {
+  const deck = await createDeck(page);
+  const pathUrl = toPathViewUrl(await getViewUrl(page));
+
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const viewer = await context.newPage();
+  const response = await viewer.goto(pathUrl, { waitUntil: "networkidle" });
+  expect(response).not.toBeNull();
+
+  const headers = response!.headers();
+  expect(headers["referrer-policy"]).toBe("no-referrer");
+  expect(headers["cache-control"]).toBe("no-store");
+
+  await expect(
+    viewer.getByText("Enter the view PIN to open this deck read-only."),
+  ).toBeVisible();
+  await expect(viewer.getByTestId("editor-workspace")).toHaveCount(0);
+  await expect(viewer.getByTestId("canvas-stage")).toHaveCount(0);
+
+  await waitForDeckReady(viewer, "viewer");
+  await expect(viewer.getByTestId("share-button")).toHaveCount(0);
+  await expect(viewer.getByTestId("tool-select")).toHaveCount(0);
+  await expect(viewer.getByTestId("present-button")).toBeVisible();
+  await expect(viewer.getByTestId("export-menu")).toBeVisible();
+  expect(new URL(viewer.url()).pathname).toBe(new URL(pathUrl).pathname);
+  expect(new URL(viewer.url()).pathname).toContain(`/view/${deck.deckId}/`);
+
+  await viewer.goto("/", { waitUntil: "networkidle" });
+  await expect(viewer.getByTestId("recent-deck")).toHaveCount(0);
+  await context.close();
+});
+
+test("path view URL rejects edit, tampered, and unknown credentials", async ({ page }) => {
+  await createDeck(page);
+  const viewUrl = await getViewUrl(page);
+  const editUrl = await getEditUrlFromShare(page);
+
+  const editPath = new URL(toPathViewUrl(editUrl));
+  await page.goto(editPath.toString(), { waitUntil: "domcontentloaded" });
+  await expect(page.getByText("This link can't open the deck")).toBeVisible();
+  await expect(page.getByTestId("editor-workspace")).toHaveCount(0);
+
+  const tampered = new URL(toPathViewUrl(viewUrl));
+  tampered.pathname =
+    tampered.pathname.slice(0, -1) +
+    (tampered.pathname.endsWith("a") ? "b" : "a");
+  await page.goto(tampered.toString(), { waitUntil: "domcontentloaded" });
+  await expect(page.getByText("This link can't open the deck")).toBeVisible();
+
+  const unknown = new URL(toPathViewUrl(viewUrl));
+  unknown.pathname = `/view/does-not-exist/${unknown.pathname.split("/").pop()}`;
+  await page.goto(unknown.toString(), { waitUntil: "domcontentloaded" });
+  await expect(page.getByText("This link can't open the deck")).toBeVisible();
 });
 
 test("clicking a recent deck reopens its editor", async ({ page }) => {

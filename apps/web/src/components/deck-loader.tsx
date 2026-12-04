@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, Loader2, LockKeyhole, RefreshCcw } from "lucide-react";
 
+import type { Role } from "@mini-deck/deck";
+
 import { DeckProvider } from "@/components/editor/deck-provider";
 import { DeletionGuardProvider } from "@/components/editor/deletion-guard";
 import { EditorWorkspace } from "@/components/editor/editor-workspace";
@@ -35,20 +37,32 @@ type LoadState =
       linkToken: string | null;
     };
 
-export function DeckLoader({ deckId }: { deckId: string }) {
+export function DeckLoader({
+  deckId,
+  linkToken: entryToken,
+  requiredRole,
+}: {
+  deckId: string;
+  linkToken?: string;
+  requiredRole?: Role;
+}) {
   const { t } = useI18n();
   const [state, setState] = useState<LoadState>({ status: "loading" });
   const [attempt, setAttempt] = useState(0);
+  const hasEntryToken = entryToken !== undefined;
 
   useEffect(() => {
+    if (hasEntryToken) return;
     const handleHashChange = () => setAttempt((value) => value + 1);
     window.addEventListener("hashchange", handleHashChange);
     return () => window.removeEventListener("hashchange", handleHashChange);
-  }, []);
+  }, [hasEntryToken]);
 
   useEffect(() => {
     let active = true;
-    const linkToken = readFragmentToken(window.location.hash);
+    const linkToken = hasEntryToken
+      ? entryToken.trim() || null
+      : readFragmentToken(window.location.hash);
     const stored = readUnlockSession(deckId);
 
     if (!linkToken && !stored) {
@@ -67,6 +81,11 @@ export function DeckLoader({ deckId }: { deckId: string }) {
         const result = await fetchDeckSession(deckId, stored.token);
         if (!active) return;
         if (result.status === "ready") {
+          if (requiredRole && result.session.role !== requiredRole) {
+            clearUnlockSession(deckId);
+            setState({ status: "not-found" });
+            return;
+          }
           setState({
             status: "ready",
             session: result.session,
@@ -89,6 +108,10 @@ export function DeckLoader({ deckId }: { deckId: string }) {
       }
 
       if (linkResult.status === "ready") {
+        if (requiredRole && linkResult.session.role !== requiredRole) {
+          setState({ status: "not-found" });
+          return;
+        }
         if (linkResult.session.role === "editor") {
           addRecent({
             deckId,
@@ -106,10 +129,20 @@ export function DeckLoader({ deckId }: { deckId: string }) {
         return;
       }
 
+      if (requiredRole && linkResult.role !== requiredRole) {
+        setState({ status: "not-found" });
+        return;
+      }
+
       if (stored && stored.role === linkResult.role) {
         const storedResult = await fetchDeckSession(deckId, stored.token);
         if (!active) return;
         if (storedResult.status === "ready") {
+          if (requiredRole && storedResult.session.role !== requiredRole) {
+            clearUnlockSession(deckId);
+            setState({ status: "not-found" });
+            return;
+          }
           if (storedResult.session.role === "editor") {
             addRecent({
               deckId,
@@ -141,9 +174,14 @@ export function DeckLoader({ deckId }: { deckId: string }) {
     return () => {
       active = false;
     };
-  }, [deckId, attempt]);
+  }, [deckId, attempt, hasEntryToken, entryToken, requiredRole]);
 
   function handleUnlocked(result: UnlockResult, linkToken: string): void {
+    if (requiredRole && result.role !== requiredRole) {
+      clearUnlockSession(deckId);
+      setState({ status: "not-found" });
+      return;
+    }
     storeUnlockSession({
       deckId,
       role: result.role,

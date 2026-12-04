@@ -45,7 +45,12 @@ function applyResponseHeaders(response: NextResponse, path: string): NextRespons
   );
   response.headers.set("Vary", "Origin");
 
-  if ((path.startsWith("/d/") || path.startsWith("/api/")) && !path.startsWith("/api/assets/")) {
+  if (
+    (path.startsWith("/d/") ||
+      path.startsWith("/view/") ||
+      path.startsWith("/api/")) &&
+    !path.startsWith("/api/assets/")
+  ) {
     response.headers.set("Cache-Control", "no-store");
   }
 
@@ -56,7 +61,10 @@ export function proxy(request: NextRequest): NextResponse {
   const path = request.nextUrl.pathname;
   const lang = request.nextUrl.searchParams.get("lang");
 
-  if (path.startsWith("/d/") && isLocale(lang)) {
+  if (
+    (path.startsWith("/d/") || path.startsWith("/view/")) &&
+    isLocale(lang)
+  ) {
     const url = request.nextUrl.clone();
     url.searchParams.delete("lang");
 

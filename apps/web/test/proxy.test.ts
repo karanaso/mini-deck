@@ -79,6 +79,34 @@ describe("proxy deck language handoff", () => {
     expect(response.headers.get("set-cookie")).not.toContain("HttpOnly");
   });
 
+  it("redirects a Greek path view URL and preserves the token path", () => {
+    const request = new NextRequest(
+      "https://decks.example.com/view/deck-1/view-token?tab=notes&lang=el",
+    );
+
+    const response = proxy(request);
+    const location = new URL(response.headers.get("location") ?? "");
+
+    expect(response.status).toBe(307);
+    expect(location.pathname).toBe("/view/deck-1/view-token");
+    expect(location.searchParams.has("lang")).toBe(false);
+    expect(location.searchParams.get("tab")).toBe("notes");
+    expect(localeCookie(response)?.value).toBe("el");
+    expect(response.headers.get("referrer-policy")).toBe("no-referrer");
+    expect(response.headers.get("cache-control")).toBe("no-store");
+  });
+
+  it("marks a path view URL no-store without a language redirect", () => {
+    const response = proxy(
+      new NextRequest("https://decks.example.com/view/deck-1/view-token"),
+    );
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("location")).toBeNull();
+    expect(response.headers.get("referrer-policy")).toBe("no-referrer");
+    expect(response.headers.get("cache-control")).toBe("no-store");
+  });
+
   it("marks the cookie Secure only for HTTPS or forwarded HTTPS", () => {
     const plain = proxy(
       new NextRequest("http://decks.example.com/d/deck-1?lang=en"),

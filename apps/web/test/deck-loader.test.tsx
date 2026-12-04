@@ -97,10 +97,12 @@ vi.mock("@/components/editor/pin-gate", () => ({
 import { DeckLoader } from "@/components/deck-loader";
 import { LocaleProvider } from "@/components/i18n/locale-provider";
 
-function renderLoader() {
+function renderLoader(
+  props: { linkToken?: string; requiredRole?: "viewer" } = {},
+) {
   render(
     <LocaleProvider initialLocale="en">
-      <DeckLoader deckId="deck-1" />
+      <DeckLoader deckId="deck-1" {...props} />
     </LocaleProvider>,
   );
 }
@@ -220,5 +222,66 @@ describe("DeckLoader access flow", () => {
       await screen.findByText("This link can't open the deck"),
     ).toBeInTheDocument();
     expect(fetchSessionMock).not.toHaveBeenCalled();
+  });
+
+  it("opens a viewer session from an explicit path token without reading the fragment", async () => {
+    fetchSessionMock.mockResolvedValue({
+      status: "ready",
+      session: { role: "viewer", title: "Deck", protected: false },
+    });
+    renderLoader({ linkToken: "path-token", requiredRole: "viewer" });
+
+    const provider = await screen.findByTestId("deck-provider");
+    expect(fetchSessionMock).toHaveBeenCalledWith("deck-1", "path-token");
+    expect(readTokenMock).not.toHaveBeenCalled();
+    expect(provider).toHaveAttribute("data-role", "viewer");
+    expect(provider).toHaveAttribute("data-link-token", "path-token");
+    expect(addRecentMock).not.toHaveBeenCalled();
+  });
+
+  it("keeps using the fragment token when no path token is supplied", async () => {
+    readTokenMock.mockReturnValue("fragment-token");
+    fetchSessionMock.mockResolvedValue({
+      status: "ready",
+      session: { role: "viewer", title: "Deck", protected: false },
+    });
+    renderLoader();
+
+    const provider = await screen.findByTestId("deck-provider");
+    expect(fetchSessionMock).toHaveBeenCalledWith("deck-1", "fragment-token");
+    expect(provider).toHaveAttribute("data-link-token", "fragment-token");
+  });
+
+  it("rejects an edit token on the read-only path without opening the editor", async () => {
+    fetchSessionMock.mockResolvedValue({
+      status: "ready",
+      session: { role: "editor", title: "Deck", protected: false },
+    });
+    renderLoader({ linkToken: "edit-token", requiredRole: "viewer" });
+
+    expect(
+      await screen.findByText("This link can't open the deck"),
+    ).toBeInTheDocument();
+    expect(screen.queryByTestId("deck-provider")).not.toBeInTheDocument();
+    expect(addRecentMock).not.toHaveBeenCalled();
+  });
+
+  it("requests the view PIN for a protected deck opened from the path URL", async () => {
+    fetchSessionMock.mockResolvedValue({ status: "pin_required", role: "viewer" });
+    renderLoader({ linkToken: "path-token", requiredRole: "viewer" });
+
+    const gate = await screen.findByTestId("mock-pin-gate");
+    expect(gate).toHaveAttribute("data-role", "viewer");
+    expect(fetchSessionMock).toHaveBeenCalledWith("deck-1", "path-token");
+  });
+
+  it("rejects a path token that resolves to an edit PIN prompt", async () => {
+    fetchSessionMock.mockResolvedValue({ status: "pin_required", role: "editor" });
+    renderLoader({ linkToken: "edit-token", requiredRole: "viewer" });
+
+    expect(
+      await screen.findByText("This link can't open the deck"),
+    ).toBeInTheDocument();
+    expect(screen.queryByTestId("mock-pin-gate")).not.toBeInTheDocument();
   });
 });

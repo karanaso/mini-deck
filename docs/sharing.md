@@ -4,13 +4,25 @@ Mini Deck has no accounts. A link is the capability.
 
 ## URL shape
 
+Fragment links are the default and keep the token out of requests:
+
 ```text
 http://localhost:3000/d/{deckId}?lang={en|el}#{token}
 ```
 
-The token is in the fragment, so it is not sent to the web server, included in access logs, or forwarded in the `Referer` header. The browser shell reads the fragment, calls `POST /api/decks/{deckId}/session` with an `Authorization: Bearer` header, and passes the token to the collaboration provider.
+The read-only path URL lets an integration that stores a deck id and a read-only code separately construct one URL:
 
-The `lang` query parameter carries the editor's interface language. The proxy consumes a valid value, stores it in the `mini-deck-locale` cookie, and redirects to `/d/{deckId}#{token}` without the query. The browser inherits the fragment on that redirect, so the token is never sent to the server. Existing links without `lang` keep working and use the visitor's stored or browser-derived language.
+```text
+http://localhost:3000/view/{deckId}/{viewToken}?lang={en|el}
+```
+
+The fragment token is not sent to the web server, included in access logs, or forwarded in the `Referer` header. The browser shell reads the fragment, calls `POST /api/decks/{deckId}/session` with an `Authorization: Bearer` header, and passes the token to the collaboration provider.
+
+The path URL puts the view token in the request path, so the token is visible to the web server, reverse proxy, and access logs. To limit that exposure, the proxy applies `Referrer-Policy: no-referrer` and `Cache-Control: no-store` to `/view/`, and the page sends no token to third-party origins. Prefer a fragment view link when the URL itself must stay secret.
+
+The path URL always opens in the viewer role. An edit token in the path is rejected with the same generic not-found state as a tampered token, so it cannot be used to reach the editor. A PIN-protected deck still requires the view PIN, unlock sessions are remembered exactly as with a fragment view link, and a path visit never adds an editable recent entry.
+
+The `lang` query parameter carries the editor's interface language. The proxy consumes a valid value, stores it in the `mini-deck-locale` cookie, and redirects to `/d/{deckId}#{token}` or `/view/{deckId}/{viewToken}` without the query. For fragment links the browser inherits the fragment on that redirect, so the token is never sent to the server. Existing links without `lang` keep working and use the visitor's stored or browser-derived language.
 
 `lang` is presentation-only. Changing, removing, or invalidating it never changes the deck ID, role, permissions, collaboration data, or exports. It is not an authorization input.
 
@@ -64,4 +76,4 @@ The editor derives the view token locally and shows both links. Both include the
 
 ## Tests
 
-`packages/deck/test/tokens.test.ts` covers generation, derivation, hashing, and role resolution. API integration tests cover edit/view/tampered links. Playwright covers the share dialog, copied links, viewer restrictions, the URL-fragment privacy checks, and language-bearing share links (first-open precedence, persistence, and parameter cleanup).
+`packages/deck/test/tokens.test.ts` covers generation, derivation, hashing, and role resolution. API integration tests cover edit/view/tampered links. Playwright covers the share dialog, copied links, viewer restrictions, the URL-fragment privacy checks, language-bearing share links (first-open precedence, persistence, and parameter cleanup), and the path view URL (read-only role, PIN gate, edit-token rejection, and response headers).
