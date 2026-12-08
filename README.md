@@ -94,8 +94,8 @@ The Compose file publishes only port `8080`. The web app, collaboration server, 
 | `JOIN_CODE_ATTEMPT_RATE_LIMIT` | Join-code attempts per minute per code | `1000` |
 | `PIN_ATTEMPT_RATE_LIMIT` | PIN attempts per minute per IP | `1000` |
 | `PIN_DECK_ATTEMPT_RATE_LIMIT` | PIN attempts per minute per deck | `1000` |
-| `VIEW_PIN_IP_RATE_LIMIT` | PIN-only read-only URL attempts per minute per IP | `10` |
-| `VIEW_PIN_DECK_RATE_LIMIT` | PIN-only read-only URL attempts per minute per deck | `30` |
+| `VIEW_PIN_IP_RATE_LIMIT` | Failed PIN-only read-only URL attempts per minute per IP | `10` |
+| `VIEW_PIN_DECK_RATE_LIMIT` | Failed PIN-only read-only URL attempts per minute per deck | `30` |
 | `UNSPLASH_ACCESS_KEY` | Unsplash Access Key; enables Unsplash search when set | unset |
 | `PEXELS_API_KEY` | Pexels API key; enables Pexels search when set | unset |
 

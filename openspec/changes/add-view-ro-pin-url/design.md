@@ -56,7 +56,7 @@ Add two env-configurable buckets, `VIEW_PIN_IP_RATE_LIMIT` (default 10) and `VIE
 - **Why reserve then refund:** debiting only after an awaited verification would let N parallel guesses all pass the check and run scrypt, turning a 10/minute budget into N evaluations per window. Debiting before the `await` bounds the burst, and refunding on success keeps the "successful opens never consume the budget" guarantee.
 - **Open decks and unknown deck ids:** open decks skip both buckets entirely, so they are never throttled. An unknown deck id charges only the per-address bucket, because no per-deck bucket can exist for it.
 - **Why not reuse the existing 1000/minute limiters:** at that rate a single source can try the entire six-digit space in roughly 17 hours. At 10/minute it takes about 69 days per address, and the per-deck bucket bounds distributed attempts.
-- **Trade-off:** the per-deck bucket lets an attacker deny access to a deck by burning its failures. Honest opens do not contribute to the budget, and operators can raise the deck limit.
+- **Trade-off:** the per-deck bucket lets an attacker deny access to a deck by burning its failures. Honest opens do not contribute to the budget, and operators can raise the deck limit. A simultaneous honest burst larger than a bucket (more than 10 opens from one address, or 30 on one deck, in the same second) is briefly throttled because reservations are held through the hash; retrying within seconds succeeds.
 - **Alternative considered:** a non-consuming `peek` followed by a `take` on failure. Rejected because the gap between `peek` and `take` spans `await loadDeck` and `await verifyPin`, so concurrent guesses are not bounded.
 
 ### Render the rate-limited state instead of returning `Retry-After`

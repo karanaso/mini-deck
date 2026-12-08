@@ -163,7 +163,42 @@ describe("resolveViewPinAccess", () => {
 
     const evaluated = results.filter((result) => result.status !== "rate-limited");
     expect(evaluated.length).toBeLessThanOrEqual(2);
+    expect(evaluated.every((result) => result.status === "not-found")).toBe(true);
     expect(results.some((result) => result.status === "rate-limited")).toBe(true);
+  });
+
+  it("refunds the address reservation when the deck budget rejects the attempt", async () => {
+    process.env.VIEW_PIN_IP_RATE_LIMIT = "1";
+    process.env.VIEW_PIN_DECK_RATE_LIMIT = "1";
+    resetServerEnvForTests();
+    resetRateLimitersForTests();
+    const deck = await createProtectedDeck();
+    const otherDeck = await createProtectedDeck();
+    const wrongPin = deck.viewPin === "000000" ? "111111" : "000000";
+
+    await resolveViewPinAccess(deck.deckId, wrongPin, "10.0.4.1");
+    const rejected = await resolveViewPinAccess(deck.deckId, deck.viewPin, "10.0.4.2");
+    expect(rejected.status).toBe("rate-limited");
+
+    const afterRefund = await resolveViewPinAccess(otherDeck.deckId, wrongPin, "10.0.4.2");
+    expect(afterRefund.status).toBe("not-found");
+  });
+
+  it("leaves the budget unspent when the session secret is missing", async () => {
+    const deck = await createProtectedDeck();
+    process.env.VIEW_PIN_IP_RATE_LIMIT = "1";
+    process.env.VIEW_PIN_DECK_RATE_LIMIT = "1";
+    process.env.NODE_ENV = "production";
+    process.env.DECK_SESSION_SECRET = "";
+    resetServerEnvForTests();
+    resetRateLimitersForTests();
+
+    expect((await resolveViewPinAccess(deck.deckId, deck.viewPin, "10.0.5.1")).status).toBe(
+      "not-configured",
+    );
+    expect((await resolveViewPinAccess(deck.deckId, deck.viewPin, "10.0.5.1")).status).toBe(
+      "not-configured",
+    );
   });
 
   it("does not consume the budget for successful opens", async () => {

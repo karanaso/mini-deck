@@ -26,7 +26,7 @@ export interface DeckLinkAccess extends AuthorizedDeck {
   requiresPin: boolean;
 }
 
-interface DeckRow {
+export interface DeckRow {
   id: string;
   title: string;
   editTokenHash: string;

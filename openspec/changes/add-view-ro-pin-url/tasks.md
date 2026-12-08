@@ -6,8 +6,6 @@
 - [x] 1.2 Add `resolveViewPinAccess(deckId, pin, ip)` to `apps/web/src/server/auth.ts` returning `ready | not-found | rate-limited | not-configured`, loading the deck once, skipping the PIN check for open decks, enforcing `isSixDigitPin` before hashing, and comparing only against `viewPinHash`; verify with `pnpm exec vitest run --config vitest.integration.config.mts apps/web/test/view-ro.integration.test.ts`.
 - [x] 1.3 Add integration tests covering an open deck, a protected deck with the correct view PIN, the edit PIN, a wrong PIN, a malformed PIN, an unknown deck id, an exhausted per-IP limit, an exhausted per-deck limit, a parallel burst of wrong PINs, successful opens that refund their reservation, an open deck that skips the limiter, and a missing `DECK_SESSION_SECRET`; verify with `pnpm exec vitest run --config vitest.integration.config.mts apps/web/test/view-ro.integration.test.ts`.
 
-## 1b. Limiter reservation
-
 - [x] 1.4 Add `RateLimiter.refund(key, cost)` with a capacity cap in `packages/deck/src/rate-limit.ts`, and unit tests for refunding and capping; verify `pnpm exec vitest run packages/deck/test/rate-limit.test.ts`.
 
 ## 2. Read-only PIN route
