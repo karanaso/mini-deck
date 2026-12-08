@@ -73,6 +73,16 @@ Do not encode git, test, or merge policy in `openspec/config.yaml`. OpenSpec rul
 - When behavior intentionally changes, update the test together with the spec and explain it in the PR.
 - CI checks and branch protection are the hard gate; agent instructions are advisory.
 
+## Read-only deck URLs
+
+To open a deck in read-only mode, use the deck id and the view token (the read-only code, not the seven-digit join code):
+
+```text
+https://<host>/view/<deckId>/<viewToken>
+```
+
+A view link `/d/<deckId>#<viewToken>` maps to the same path with the token moved from the fragment into the path. Add `?lang=en` or `?lang=el` to select the interface language. PIN-protected decks still require the view PIN, and edit tokens are rejected on this route.
+
 ## OpenSpec changes
 
 - Use `/opsx-propose` to create planning artifacts, `/opsx-apply` to implement them, and `/opsx-archive` after the pull request is merged.
