@@ -79,7 +79,7 @@ describe("resolveViewPinAccess", () => {
     expect(result).toEqual({ status: "not-found" });
   });
 
-  it("rejects a malformed PIN without evaluating the hash", async () => {
+  it("rejects a malformed PIN before the hash comparison", async () => {
     const deck = await createProtectedDeck();
 
     expect(await resolveViewPinAccess(deck.deckId, "12345", "10.0.0.5")).toEqual({
@@ -132,6 +132,31 @@ describe("resolveViewPinAccess", () => {
     expect(third.status).toBe("rate-limited");
     if (third.status !== "rate-limited") throw new Error("expected rate-limited");
     expect(third.retryAfterMs).toBeGreaterThan(0);
+  });
+
+  it("does not consume the budget for successful opens", async () => {
+    process.env.VIEW_PIN_IP_RATE_LIMIT = "1";
+    process.env.VIEW_PIN_DECK_RATE_LIMIT = "1";
+    resetServerEnvForTests();
+    resetRateLimitersForTests();
+    const deck = await createProtectedDeck();
+
+    for (let visit = 0; visit < 3; visit += 1) {
+      const result = await resolveViewPinAccess(deck.deckId, deck.viewPin, "10.0.2.1");
+      expect(result.status).toBe("ready");
+    }
+  });
+
+  it("does not throttle an open deck", async () => {
+    process.env.VIEW_PIN_DECK_RATE_LIMIT = "1";
+    resetServerEnvForTests();
+    resetRateLimitersForTests();
+    const deck = await createOpenDeck();
+
+    for (const ip of ["10.0.3.1", "10.0.3.2", "10.0.3.3"]) {
+      const result = await resolveViewPinAccess(deck.deckId, "000000", ip);
+      expect(result.status).toBe("ready");
+    }
   });
 
   it("reports a missing session secret as not configured in production", async () => {

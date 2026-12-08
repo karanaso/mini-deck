@@ -60,13 +60,25 @@ An unknown deck id, a value that is not six digits, and a wrong view PIN MUST al
 
 ### Requirement: Rate-limit PIN URL attempts
 
-Because the six-digit PIN is the only secret on this route, attempts MUST be limited per client address and per deck with a dedicated limiter that is stricter than the general PIN limiter. Exceeding the limit MUST return a rate-limited response with `Retry-After` and MUST NOT evaluate the PIN further.
+Because the six-digit PIN is the only secret on this route, failed attempts MUST be limited per client address and per deck with a dedicated limiter that is stricter than the general PIN limiter. Only failed attempts consume the budget: successful opens, open decks, and repeated valid visits MUST NOT be throttled. When a budget is spent, the route MUST render a rate-limited page that states the retry window and MUST NOT verify the PIN.
 
 #### Scenario: Repeated wrong PINs are throttled
 
 - **WHEN** a client submits more failed PIN URL attempts than the configured threshold for that address or deck
-- **THEN** further attempts receive a rate-limited response
-- **AND** a correct PIN is not accepted until the limit clears
+- **THEN** further attempts render the rate-limited page
+- **AND** a correct PIN is not accepted until the budget refills
+
+#### Scenario: Successful opens do not consume the budget
+
+- **WHEN** a participant opens a valid PIN URL repeatedly within the limit window
+- **THEN** every visit opens the deck
+- **AND** no failed-attempt budget is consumed
+
+#### Scenario: Open decks are not throttled
+
+- **WHEN** a participant opens an open deck through the PIN URL more times than the failed-attempt threshold
+- **THEN** every visit opens the deck read-only
+- **AND** no attempt budget is consumed
 
 ### Requirement: Protect PIN URL responses
 

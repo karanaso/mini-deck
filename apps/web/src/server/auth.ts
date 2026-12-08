@@ -174,31 +174,38 @@ export type ViewPinAccess =
 
 /**
  * Authenticates a read-only URL that carries only a deck id and the six-digit view PIN.
- * The view PIN is the only secret on that route, so it never resolves to the editor role
- * and every attempt is limited per client address and per deck.
+ * The view PIN is the only secret on that route, so it never resolves to the editor role.
+ * Only failed attempts consume the attempt budget, so reloading a valid link or opening an
+ * open deck is never throttled; a spent budget rejects the attempt before the PIN is checked.
  */
 export async function resolveViewPinAccess(
   deckId: string,
   pin: string,
   clientIp: string,
 ): Promise<ViewPinAccess> {
-  const ipLimit = getViewPinIpLimiter().take(clientIp);
-  if (!ipLimit.allowed) {
-    return { status: "rate-limited", retryAfterMs: ipLimit.retryAfterMs };
+  const ipBudget = getViewPinIpLimiter().peek(clientIp);
+  if (!ipBudget.allowed) {
+    return { status: "rate-limited", retryAfterMs: ipBudget.retryAfterMs };
   }
 
   const deck = await loadDeck(deckId);
-  if (!deck) return { status: "not-found" };
-
-  const deckLimit = getViewPinDeckLimiter().take(deck.id);
-  if (!deckLimit.allowed) {
-    return { status: "rate-limited", retryAfterMs: deckLimit.retryAfterMs };
+  if (!deck) {
+    getViewPinIpLimiter().take(clientIp);
+    return { status: "not-found" };
   }
 
   const protectedDeck = isProtectedDeck(deck);
   if (protectedDeck) {
-    if (!isSixDigitPin(pin)) return { status: "not-found" };
-    if (!(await verifyPin(pin, deck.viewPinHash))) return { status: "not-found" };
+    const deckBudget = getViewPinDeckLimiter().peek(deck.id);
+    if (!deckBudget.allowed) {
+      return { status: "rate-limited", retryAfterMs: deckBudget.retryAfterMs };
+    }
+
+    if (!isSixDigitPin(pin) || !(await verifyPin(pin, deck.viewPinHash))) {
+      getViewPinIpLimiter().take(clientIp);
+      getViewPinDeckLimiter().take(deck.id);
+      return { status: "not-found" };
+    }
   }
 
   try {

@@ -51,11 +51,20 @@ Add `resolveViewPinAccess(deckId, pin, ip)` in `apps/web/src/server/auth.ts` (or
 
 ### Dedicated attempt limiter for PIN-only authentication
 
-Add two env-configurable buckets, `VIEW_PIN_IP_RATE_LIMIT` (default 10) and `VIEW_PIN_DECK_RATE_LIMIT` (default 30), both refilled over 60 seconds, plus `getViewPinIpLimiter()` / `getViewPinDeckLimiter()`. Both are consumed before PIN verification; an exhausted bucket returns `rate-limited` with the larger `retryAfterMs`.
+Add two env-configurable buckets, `VIEW_PIN_IP_RATE_LIMIT` (default 10) and `VIEW_PIN_DECK_RATE_LIMIT` (default 30), both refilled over 60 seconds, plus `getViewPinIpLimiter()` / `getViewPinDeckLimiter()`. `RateLimiter` gains a non-consuming `peek`: the route checks the budget before verifying the PIN and debits the buckets only when the attempt fails. Successful opens, open decks, and unknown-deck probes never consume the budget.
 
+- **Why charge only failures:** the brute-force bound comes entirely from failed guesses, so crediting successful opens buys nothing and would throttle legitimate reloads of a valid link (10/minute per address) and public open decks (30/minute per deck). Charging only failures keeps the 69-days-per-address bound while removing those regressions.
+- **Why peek before verify:** a spent budget must reject the attempt before `verifyPin` runs, so the PIN is never evaluated once the limit is reached. `peek` computes the refilled token count without mutating the bucket; the subsequent `take` on failure charges the attempt.
 - **Why not reuse the existing 1000/minute limiters:** at that rate a single source can try the entire six-digit space in roughly 17 hours. At 10/minute it takes about 69 days per address, and the per-deck bucket bounds distributed attempts.
-- **Trade-off:** the per-deck bucket lets an attacker deny access to a deck by exhausting it. Defaults keep legitimate opens (a handful per minute) well inside the budget, and operators can raise the deck limit.
+- **Trade-off:** the per-deck bucket lets an attacker deny access to a deck by burning its failures. Defaults keep legitimate opens outside the budget entirely, and operators can raise the deck limit.
 - **Alternative considered:** exponential backoff stored per deck. Rejected as a larger state change than the in-memory bucket pattern the project already uses.
+
+### Render the rate-limited state instead of returning `Retry-After`
+
+An exhausted budget renders the `DeckRateLimited` page with the retry window in seconds. The route is an async server component, which cannot set a response status or arbitrary headers, so it does not emit `429` or `Retry-After`. The delta specifies a rendered rate-limited page, not an HTTP header contract.
+
+- **Alternative considered:** a route handler that returns `429` plus `Retry-After`, with the page fetching it client-side. Rejected: it restores the empty-shell flash and the second authorization call the change exists to remove, and no consumer of this HTML route needs the header.
+- **Scope note:** the JSON API routes keep their existing `429` + `Retry-After` behaviour; this decision applies only to the server-rendered PIN URL.
 
 ### Avoid the redundant session request
 
@@ -67,9 +76,9 @@ Add an optional `initialSession?: { title: string; role: Role; protected: boolea
 
 ### Shared not-found component and explicit rate-limit state
 
-Extract the loader's `status === "not-found"` markup into `apps/web/src/components/deck-not-found.tsx` and use it from both `DeckLoader` and the new page, so a wrong PIN, malformed PIN, and unknown deck all render the same copy. For an exhausted limit, render a dedicated state using the existing `errors.api.rate_limited` string rather than adding new dictionary keys.
+Extract the loader's `status === "not-found"` markup into `apps/web/src/components/deck-not-found.tsx` and use it from both `DeckLoader` and the new page, so a wrong PIN, malformed PIN, and unknown deck all render the same copy. For an exhausted limit, render a dedicated `deck-rate-limited` component with new `deckShell.rateLimited.*` strings in both dictionaries instead of overloading an API error message.
 
-- **Why:** The spec requires indistinguishable rejection; reusing one component guarantees it.
+- **Why:** The spec requires indistinguishable rejection; reusing one component guarantees it. A dedicated rate-limit copy reads correctly on a rendered page, where `errors.api.rate_limited` (an API error string) does not.
 
 ### Extend the proxy to `/view-ro/`
 
@@ -81,8 +90,9 @@ Add `/view-ro/` to the `no-store` condition and to the supported-`lang` redirect
 
 - **Six-digit PIN becomes the only secret** → dedicated 10/min per-IP and 30/min per-deck buckets; view-hash-only comparison; no editing role ever issued; documented operator guidance to raise limits only deliberately.
 - **PIN in the request path lands in access logs, browser history, and proxy logs** → `no-store`, `no-referrer`, `noindex`, no third-party origins in the CSP; documentation states the exposure and recommends `/view/{deckId}/{viewToken}` when the URL itself must stay secret.
-- **Link unfurlers and crawlers hit the URL** → safe because the GET is idempotent, and `noindex` plus `no-store` keep it out of caches and indexes; unfurl traffic still consumes rate-limit budget, so the per-IP default is not set too low.
-- **Per-deck bucket enables denial of service against a deck** → configurable `VIEW_PIN_DECK_RATE_LIMIT`, and retry metadata returned to the client; recommend the default in the docs.
+- **Link unfurlers and crawlers hit the URL** → safe because the GET is idempotent, and `noindex` plus `no-store` keep it out of caches and indexes; unfurl traffic does not consume the failed-attempt budget.
+- **Timing side channel for deck existence** → an unknown deck returns before the scrypt comparison while a wrong PIN on an existing deck pays that cost. Deck ids are 126-bit random values, so an attacker cannot enumerate ids to exploit it; the visible state is still the same generic not-found page.
+- **Per-deck bucket enables denial of service against a deck** → only by burning failed attempts; defaults are configurable with `VIEW_PIN_DECK_RATE_LIMIT`, and honest opens do not contribute to the budget.
 - **Open decks have no secret to check** → the route issues a viewer session without PIN verification, which matches the existing open-deck contract (link alone grants access).
 - **Session tokens issued by this route live 30 days** → same lifetime and `pinVersion` binding as existing unlock sessions; resetting access invalidates them.
 
