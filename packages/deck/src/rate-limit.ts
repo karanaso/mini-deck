@@ -47,22 +47,15 @@ export class RateLimiter {
   }
 
   /**
-   * Reports whether a key has budget left without consuming any of it.
-   * Callers use this to reject an exhausted key before doing expensive work,
-   * then debit with `take` only when the attempt should count against the limit.
+   * Returns previously consumed budget, capped at the bucket's capacity.
+   * The PIN URL reserves a token before verifying and refunds it when the visit
+   * turns out to be legitimate, so concurrent guesses still consume the budget
+   * while honest opens do not.
    */
-  peek(key: string, cost = 1): RateLimitResult {
-    const now = this.now();
-    const bucket = this.refill(this.buckets.get(key), now);
-
-    if (bucket.tokens >= cost) {
-      return {
-        allowed: true,
-        remaining: Math.floor(bucket.tokens - cost),
-        retryAfterMs: 0,
-      };
-    }
-    return this.rejected(bucket, cost);
+  refund(key: string, cost = 1): void {
+    const bucket = this.refill(this.buckets.get(key), this.now());
+    bucket.tokens = Math.min(this.capacity, bucket.tokens + cost);
+    this.buckets.set(key, bucket);
   }
 
   private refill(existing: Bucket | undefined, now: number): Bucket {

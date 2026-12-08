@@ -1,6 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { eq } from "drizzle-orm";
 
-import { resolveDeckLink, resolveViewPinAccess } from "@/server/auth";
+import { decks, getDatabase } from "@mini-deck/db";
+
+import {
+  resolveDeckLink,
+  resolveLoadedDeckViewPin,
+  resolveViewPinAccess,
+} from "@/server/auth";
 import { resetServerEnvForTests } from "@/server/env";
 import { resetRateLimitersForTests } from "@/server/rate-limit";
 import { resetAssetStorageForTests } from "@/server/storage";
@@ -132,6 +139,31 @@ describe("resolveViewPinAccess", () => {
     expect(third.status).toBe("rate-limited");
     if (third.status !== "rate-limited") throw new Error("expected rate-limited");
     expect(third.retryAfterMs).toBeGreaterThan(0);
+  });
+
+  it("bounds a burst of parallel wrong PIN attempts", async () => {
+    process.env.VIEW_PIN_IP_RATE_LIMIT = "2";
+    process.env.VIEW_PIN_DECK_RATE_LIMIT = "100";
+    resetServerEnvForTests();
+    resetRateLimitersForTests();
+    const deck = await createProtectedDeck();
+    const wrongPin = deck.viewPin === "000000" ? "111111" : "000000";
+    const rows = await getDatabase()
+      .db.select()
+      .from(decks)
+      .where(eq(decks.id, deck.deckId))
+      .limit(1);
+    const row = rows[0];
+
+    const results = await Promise.all(
+      Array.from({ length: 20 }, () =>
+        resolveLoadedDeckViewPin(row, wrongPin, "10.0.9.1"),
+      ),
+    );
+
+    const evaluated = results.filter((result) => result.status !== "rate-limited");
+    expect(evaluated.length).toBeLessThanOrEqual(2);
+    expect(results.some((result) => result.status === "rate-limited")).toBe(true);
   });
 
   it("does not consume the budget for successful opens", async () => {

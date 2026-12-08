@@ -41,7 +41,7 @@ The read-only PIN URL MUST NOT grant or reveal editing. It MUST authenticate aga
 
 ### Requirement: Reject invalid PIN URLs with one generic response
 
-An unknown deck id, a value that is not six digits, and a wrong view PIN MUST all produce the same generic not-found state. The response MUST NOT reveal whether the deck exists or which value was wrong.
+An unknown deck id, a value that is not six digits, and a wrong view PIN MUST all render the same generic not-found state, so the visible response does not reveal whether the deck exists or which value was wrong. Residual timing differences are bounded by the deck id's 126 bits of entropy.
 
 #### Scenario: Unknown deck is rejected
 

@@ -51,13 +51,13 @@ Add `resolveViewPinAccess(deckId, pin, ip)` in `apps/web/src/server/auth.ts` (or
 
 ### Dedicated attempt limiter for PIN-only authentication
 
-Add two env-configurable buckets, `VIEW_PIN_IP_RATE_LIMIT` (default 10) and `VIEW_PIN_DECK_RATE_LIMIT` (default 30), both refilled over 60 seconds, plus `getViewPinIpLimiter()` / `getViewPinDeckLimiter()`. `RateLimiter` gains a non-consuming `peek`: the route checks the budget before verifying the PIN and debits the buckets only when the attempt fails. Successful opens, open decks, and unknown-deck probes never consume the budget.
+Add two env-configurable buckets, `VIEW_PIN_IP_RATE_LIMIT` (default 10) and `VIEW_PIN_DECK_RATE_LIMIT` (default 30), both refilled over 60 seconds, plus `getViewPinIpLimiter()` / `getViewPinDeckLimiter()`. The route reserves a token from each bucket synchronously before `verifyPin` and refunds the reservation when the PIN is valid (`RateLimiter.refund`). Tokens are therefore held for the whole hash computation, so a parallel burst cannot slip past the limit, while honest visits end with an unchanged budget.
 
-- **Why charge only failures:** the brute-force bound comes entirely from failed guesses, so crediting successful opens buys nothing and would throttle legitimate reloads of a valid link (10/minute per address) and public open decks (30/minute per deck). Charging only failures keeps the 69-days-per-address bound while removing those regressions.
-- **Why peek before verify:** a spent budget must reject the attempt before `verifyPin` runs, so the PIN is never evaluated once the limit is reached. `peek` computes the refilled token count without mutating the bucket; the subsequent `take` on failure charges the attempt.
+- **Why reserve then refund:** debiting only after an awaited verification would let N parallel guesses all pass the check and run scrypt, turning a 10/minute budget into N evaluations per window. Debiting before the `await` bounds the burst, and refunding on success keeps the "successful opens never consume the budget" guarantee.
+- **Open decks and unknown deck ids:** open decks skip both buckets entirely, so they are never throttled. An unknown deck id charges only the per-address bucket, because no per-deck bucket can exist for it.
 - **Why not reuse the existing 1000/minute limiters:** at that rate a single source can try the entire six-digit space in roughly 17 hours. At 10/minute it takes about 69 days per address, and the per-deck bucket bounds distributed attempts.
-- **Trade-off:** the per-deck bucket lets an attacker deny access to a deck by burning its failures. Defaults keep legitimate opens outside the budget entirely, and operators can raise the deck limit.
-- **Alternative considered:** exponential backoff stored per deck. Rejected as a larger state change than the in-memory bucket pattern the project already uses.
+- **Trade-off:** the per-deck bucket lets an attacker deny access to a deck by burning its failures. Honest opens do not contribute to the budget, and operators can raise the deck limit.
+- **Alternative considered:** a non-consuming `peek` followed by a `take` on failure. Rejected because the gap between `peek` and `take` spans `await loadDeck` and `await verifyPin`, so concurrent guesses are not bounded.
 
 ### Render the rate-limited state instead of returning `Retry-After`
 

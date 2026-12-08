@@ -175,37 +175,57 @@ export type ViewPinAccess =
 /**
  * Authenticates a read-only URL that carries only a deck id and the six-digit view PIN.
  * The view PIN is the only secret on that route, so it never resolves to the editor role.
- * Only failed attempts consume the attempt budget, so reloading a valid link or opening an
- * open deck is never throttled; a spent budget rejects the attempt before the PIN is checked.
+ *
+ * Tokens are reserved synchronously before the PIN comparison so a burst of parallel
+ * guesses cannot all slip past the limit while the hash is computed, and the reservation
+ * is refunded when the visit turns out to be legitimate. Open decks skip the buckets
+ * entirely, and an unknown deck id only charges the per-address bucket.
  */
 export async function resolveViewPinAccess(
   deckId: string,
   pin: string,
   clientIp: string,
 ): Promise<ViewPinAccess> {
-  const ipBudget = getViewPinIpLimiter().peek(clientIp);
-  if (!ipBudget.allowed) {
-    return { status: "rate-limited", retryAfterMs: ipBudget.retryAfterMs };
-  }
-
   const deck = await loadDeck(deckId);
   if (!deck) {
-    getViewPinIpLimiter().take(clientIp);
-    return { status: "not-found" };
+    const ipBudget = getViewPinIpLimiter().take(clientIp);
+    return ipBudget.allowed
+      ? { status: "not-found" }
+      : { status: "rate-limited", retryAfterMs: ipBudget.retryAfterMs };
   }
+  return resolveLoadedDeckViewPin(deck, pin, clientIp);
+}
 
+/**
+ * The authorization step of a read-only PIN URL once the deck row is loaded.
+ * Kept separate so the reserve-before-verify ordering can be tested without a
+ * concurrent database round trip.
+ */
+export async function resolveLoadedDeckViewPin(
+  deck: DeckRow,
+  pin: string,
+  clientIp: string,
+): Promise<ViewPinAccess> {
   const protectedDeck = isProtectedDeck(deck);
   if (protectedDeck) {
-    const deckBudget = getViewPinDeckLimiter().peek(deck.id);
+    const ipBudget = getViewPinIpLimiter().take(clientIp);
+    if (!ipBudget.allowed) {
+      return { status: "rate-limited", retryAfterMs: ipBudget.retryAfterMs };
+    }
+
+    const deckBudget = getViewPinDeckLimiter().take(deck.id);
     if (!deckBudget.allowed) {
+      getViewPinIpLimiter().refund(clientIp);
       return { status: "rate-limited", retryAfterMs: deckBudget.retryAfterMs };
     }
 
-    if (!isSixDigitPin(pin) || !(await verifyPin(pin, deck.viewPinHash))) {
-      getViewPinIpLimiter().take(clientIp);
-      getViewPinDeckLimiter().take(deck.id);
+    const valid = isSixDigitPin(pin) && (await verifyPin(pin, deck.viewPinHash));
+    if (!valid) {
       return { status: "not-found" };
     }
+
+    getViewPinIpLimiter().refund(clientIp);
+    getViewPinDeckLimiter().refund(deck.id);
   }
 
   try {
