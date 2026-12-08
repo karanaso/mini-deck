@@ -48,10 +48,15 @@ function applyResponseHeaders(response: NextResponse, path: string): NextRespons
   if (
     (path.startsWith("/d/") ||
       path.startsWith("/view/") ||
+      path.startsWith("/view-ro/") ||
       path.startsWith("/api/")) &&
     !path.startsWith("/api/assets/")
   ) {
     response.headers.set("Cache-Control", "no-store");
+  }
+
+  if (path.startsWith("/view-ro/")) {
+    response.headers.set("X-Robots-Tag", "noindex");
   }
 
   return response;
@@ -62,7 +67,9 @@ export function proxy(request: NextRequest): NextResponse {
   const lang = request.nextUrl.searchParams.get("lang");
 
   if (
-    (path.startsWith("/d/") || path.startsWith("/view/")) &&
+    (path.startsWith("/d/") ||
+      path.startsWith("/view/") ||
+      path.startsWith("/view-ro/")) &&
     isLocale(lang)
   ) {
     const url = request.nextUrl.clone();

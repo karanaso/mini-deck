@@ -22,6 +22,20 @@ The path URL puts the view token in the request path, so the token is visible to
 
 The path URL always opens in the viewer role. An edit token in the path is rejected with the same generic not-found state as a tampered token, so it cannot be used to reach the editor. A PIN-protected deck still requires the view PIN, unlock sessions are remembered exactly as with a fragment view link, and a path visit never adds an editable recent entry.
 
+### Read-only PIN URL
+
+Integrations that store a deck id and the deck's six-digit read-only PIN separately can use a second path URL that authenticates with the PIN alone:
+
+```text
+http://localhost:3000/view-ro/{deckId}/{readOnlyPin}?lang={en|el}
+```
+
+The route verifies the PIN on the server during the page request and renders the deck in the viewer role without a form or a second authorization call. It never issues an editor session: the edit PIN is rejected, and the edit token is never sent to the client. An open deck (no PIN hashes) opens through the same route without checking the PIN segment.
+
+Because the six-digit PIN is the only secret on this route, attempts are limited per client address and per deck. The defaults are 10 attempts per minute per address and 30 per minute per deck, configurable with `VIEW_PIN_IP_RATE_LIMIT` and `VIEW_PIN_DECK_RATE_LIMIT`; exhausting them returns a rate-limited page with a retry window instead of evaluating the PIN. The PIN is part of the request path, so it appears in browser history, reverse-proxy logs, and access logs, and the route adds `X-Robots-Tag: noindex` alongside `Referrer-Policy: no-referrer` and `Cache-Control: no-store`. Prefer `/view/{deckId}/{viewToken}` when the URL itself must stay secret, and treat a deck's read-only PIN as a shareable password rather than a per-person credential.
+
+A deck id alone opens nothing, and the route does not bypass PIN protection for decks that have one. Rotating a deck's access values with **Reset access** changes the view PIN and invalidates sessions minted from the old one.
+
 The `lang` query parameter carries the editor's interface language. The proxy consumes a valid value, stores it in the `mini-deck-locale` cookie, and redirects to `/d/{deckId}#{token}` or `/view/{deckId}/{viewToken}` without the query. For fragment links the browser inherits the fragment on that redirect, so the token is never sent to the server. Existing links without `lang` keep working and use the visitor's stored or browser-derived language.
 
 `lang` is presentation-only. Changing, removing, or invalidating it never changes the deck ID, role, permissions, collaboration data, or exports. It is not an authorization input.
@@ -76,4 +90,4 @@ The editor derives the view token locally and shows both links. Both include the
 
 ## Tests
 
-`packages/deck/test/tokens.test.ts` covers generation, derivation, hashing, and role resolution. API integration tests cover edit/view/tampered links. Playwright covers the share dialog, copied links, viewer restrictions, the URL-fragment privacy checks, language-bearing share links (first-open precedence, persistence, and parameter cleanup), and the path view URL (read-only role, PIN gate, edit-token rejection, and response headers).
+`packages/deck/test/tokens.test.ts` covers generation, derivation, hashing, and role resolution. API integration tests cover edit/view/tampered links. Playwright covers the share dialog, copied links, viewer restrictions, the URL-fragment privacy checks, language-bearing share links (first-open precedence, persistence, and parameter cleanup), the path view URL (read-only role, PIN gate, edit-token rejection, and response headers), and the read-only PIN URL (viewer entry, edit-PIN rejection, malformed and wrong PINs, and response headers).

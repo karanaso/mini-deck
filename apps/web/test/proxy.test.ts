@@ -107,6 +107,44 @@ describe("proxy deck language handoff", () => {
     expect(response.headers.get("cache-control")).toBe("no-store");
   });
 
+  it("redirects a read-only PIN URL and preserves the deck id and PIN", () => {
+    const response = proxy(
+      new NextRequest(
+        "https://decks.example.com/view-ro/deck-1/123456?lang=el&tab=notes",
+      ),
+    );
+    const location = new URL(response.headers.get("location") ?? "");
+
+    expect(response.status).toBe(307);
+    expect(location.pathname).toBe("/view-ro/deck-1/123456");
+    expect(location.searchParams.has("lang")).toBe(false);
+    expect(location.searchParams.get("tab")).toBe("notes");
+    expect(localeCookie(response)?.value).toBe("el");
+    expect(response.headers.get("referrer-policy")).toBe("no-referrer");
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(response.headers.get("x-robots-tag")).toBe("noindex");
+  });
+
+  it("marks a read-only PIN URL no-store and noindex without a redirect", () => {
+    const response = proxy(
+      new NextRequest("https://decks.example.com/view-ro/deck-1/123456"),
+    );
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("location")).toBeNull();
+    expect(response.headers.get("referrer-policy")).toBe("no-referrer");
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(response.headers.get("x-robots-tag")).toBe("noindex");
+  });
+
+  it("does not mark the token view URL noindex", () => {
+    const response = proxy(
+      new NextRequest("https://decks.example.com/view/deck-1/view-token"),
+    );
+
+    expect(response.headers.get("x-robots-tag")).toBeNull();
+  });
+
   it("marks the cookie Secure only for HTTPS or forwarded HTTPS", () => {
     const plain = proxy(
       new NextRequest("http://decks.example.com/d/deck-1?lang=en"),

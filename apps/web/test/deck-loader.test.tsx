@@ -98,7 +98,16 @@ import { DeckLoader } from "@/components/deck-loader";
 import { LocaleProvider } from "@/components/i18n/locale-provider";
 
 function renderLoader(
-  props: { linkToken?: string; requiredRole?: "viewer" } = {},
+  props: {
+    linkToken?: string;
+    requiredRole?: "viewer";
+    initialSession?: {
+      title: string;
+      role: "editor" | "viewer";
+      protected: boolean;
+      token: string;
+    };
+  } = {},
 ) {
   render(
     <LocaleProvider initialLocale="en">
@@ -283,5 +292,43 @@ describe("DeckLoader access flow", () => {
       await screen.findByText("This link can't open the deck"),
     ).toBeInTheDocument();
     expect(screen.queryByTestId("mock-pin-gate")).not.toBeInTheDocument();
+  });
+
+  it("opens from a server-resolved session without requesting one", async () => {
+    readTokenMock.mockReturnValue("fragment-token");
+    renderLoader({
+      requiredRole: "viewer",
+      initialSession: {
+        title: "Deck",
+        role: "viewer",
+        protected: true,
+        token: "v1.server",
+      },
+    });
+
+    const provider = await screen.findByTestId("deck-provider");
+    expect(provider).toHaveAttribute("data-token", "v1.server");
+    expect(provider).toHaveAttribute("data-role", "viewer");
+    expect(provider).toHaveAttribute("data-protected", "true");
+    expect(provider).toHaveAttribute("data-link-token", "");
+    expect(fetchSessionMock).not.toHaveBeenCalled();
+    expect(readTokenMock).not.toHaveBeenCalled();
+    expect(addRecentMock).not.toHaveBeenCalled();
+  });
+
+  it("rejects a server-resolved editor session on the read-only path", () => {
+    renderLoader({
+      requiredRole: "viewer",
+      initialSession: {
+        title: "Deck",
+        role: "editor",
+        protected: false,
+        token: "v1.server",
+      },
+    });
+
+    expect(screen.getByText("This link can't open the deck")).toBeInTheDocument();
+    expect(screen.queryByTestId("deck-provider")).not.toBeInTheDocument();
+    expect(fetchSessionMock).not.toHaveBeenCalled();
   });
 });

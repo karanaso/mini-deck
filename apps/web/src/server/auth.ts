@@ -12,7 +12,8 @@ import {
 } from "@mini-deck/deck";
 
 import { getServerEnv } from "./env";
-import { verifyPin } from "./pins";
+import { getViewPinDeckLimiter, getViewPinIpLimiter } from "./rate-limit";
+import { isSixDigitPin, verifyPin } from "./pins";
 
 export interface AuthorizedDeck {
   deckId: string;
@@ -137,10 +138,17 @@ export async function issueDeckSession(
   if (!deck) {
     throw new Error("Deck not found");
   }
+  return issueSessionForDeck(deck, role);
+}
+
+async function issueSessionForDeck(
+  deck: DeckRow,
+  role: Role,
+): Promise<{ unlockToken: string; expiresAt: number }> {
   const expiresAt = Date.now() + UNLOCK_SESSION_DURATION_MS;
   const unlockToken = await createUnlockSessionToken(
     {
-      deckId,
+      deckId: deck.id,
       role,
       pinVersion: deck.pinVersion,
       exp: expiresAt,
@@ -148,6 +156,64 @@ export async function issueDeckSession(
     getDeckSessionSecret(),
   );
   return { unlockToken, expiresAt };
+}
+
+export type ViewPinAccess =
+  | {
+      status: "ready";
+      deckId: string;
+      title: string;
+      role: "viewer";
+      protected: boolean;
+      unlockToken: string;
+      expiresAt: number;
+    }
+  | { status: "not-found" }
+  | { status: "rate-limited"; retryAfterMs: number }
+  | { status: "not-configured" };
+
+/**
+ * Authenticates a read-only URL that carries only a deck id and the six-digit view PIN.
+ * The view PIN is the only secret on that route, so it never resolves to the editor role
+ * and every attempt is limited per client address and per deck.
+ */
+export async function resolveViewPinAccess(
+  deckId: string,
+  pin: string,
+  clientIp: string,
+): Promise<ViewPinAccess> {
+  const ipLimit = getViewPinIpLimiter().take(clientIp);
+  if (!ipLimit.allowed) {
+    return { status: "rate-limited", retryAfterMs: ipLimit.retryAfterMs };
+  }
+
+  const deck = await loadDeck(deckId);
+  if (!deck) return { status: "not-found" };
+
+  const deckLimit = getViewPinDeckLimiter().take(deck.id);
+  if (!deckLimit.allowed) {
+    return { status: "rate-limited", retryAfterMs: deckLimit.retryAfterMs };
+  }
+
+  const protectedDeck = isProtectedDeck(deck);
+  if (protectedDeck) {
+    if (!isSixDigitPin(pin)) return { status: "not-found" };
+    if (!(await verifyPin(pin, deck.viewPinHash))) return { status: "not-found" };
+  }
+
+  try {
+    const session = await issueSessionForDeck(deck, "viewer");
+    return {
+      status: "ready",
+      deckId: deck.id,
+      title: deck.title,
+      role: "viewer",
+      protected: protectedDeck,
+      ...session,
+    };
+  } catch {
+    return { status: "not-configured" };
+  }
 }
 
 export async function findDeckByJoinCode(code: string): Promise<DeckRow | null> {

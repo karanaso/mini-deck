@@ -29,6 +29,8 @@ const envSchema = z.object({
   IMAGE_IMPORT_RATE_LIMIT: z.coerce.number().int().min(1).default(30),
   PIN_ATTEMPT_RATE_LIMIT: z.coerce.number().int().min(1).default(1000),
   PIN_DECK_ATTEMPT_RATE_LIMIT: z.coerce.number().int().min(1).default(1000),
+  VIEW_PIN_IP_RATE_LIMIT: z.coerce.number().int().min(1).default(10),
+  VIEW_PIN_DECK_RATE_LIMIT: z.coerce.number().int().min(1).default(30),
   JOIN_LOOKUP_RATE_LIMIT: z.coerce.number().int().min(1).default(1000),
   JOIN_CODE_ATTEMPT_RATE_LIMIT: z.coerce.number().int().min(1).default(1000),
   DECK_SESSION_SECRET: z.string().trim().default(""),

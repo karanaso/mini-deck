@@ -94,6 +94,8 @@ The Compose file publishes only port `8080`. The web app, collaboration server, 
 | `JOIN_CODE_ATTEMPT_RATE_LIMIT` | Join-code attempts per minute per code | `1000` |
 | `PIN_ATTEMPT_RATE_LIMIT` | PIN attempts per minute per IP | `1000` |
 | `PIN_DECK_ATTEMPT_RATE_LIMIT` | PIN attempts per minute per deck | `1000` |
+| `VIEW_PIN_IP_RATE_LIMIT` | PIN-only read-only URL attempts per minute per IP | `10` |
+| `VIEW_PIN_DECK_RATE_LIMIT` | PIN-only read-only URL attempts per minute per deck | `30` |
 | `UNSPLASH_ACCESS_KEY` | Unsplash Access Key; enables Unsplash search when set | unset |
 | `PEXELS_API_KEY` | Pexels API key; enables Pexels search when set | unset |
 
@@ -104,6 +106,8 @@ Deck creation offers two access modes. **Protected** decks (the default) receive
 **Open** decks are created with the "Open deck (no PINs)" toggle on the landing page. They still receive a join code and role-scoped edit/view links, but no PINs: an edit link opens the editor, a view link opens read-only, and joining by code skips the PIN step. Open decks cannot be made PIN-protected later.
 
 The share dialog shows the code and PINs on a browser that holds them and lets an editor reset all three values for a protected deck. Resetting invalidates old values and existing unlock sessions. Open decks show their join code and links but offer no reset. Existing decks keep their link-only behavior and have no join code or PINs.
+
+For integrations that store a deck id and its six-digit read-only PIN separately, `GET /view-ro/{deckId}/{viewPin}` authenticates during the request and opens the deck read-only in one URL. It never issues an editor session, ignores the PIN segment for open decks, and rejects the edit PIN. Because the PIN is the only secret on that route, attempts are limited by `VIEW_PIN_IP_RATE_LIMIT` and `VIEW_PIN_DECK_RATE_LIMIT`, and the PIN appears in request paths and logs; prefer `/view/{deckId}/{viewToken}` when the URL itself must stay secret. See `docs/sharing.md` for the full URL contract.
 
 Set `DECK_SESSION_SECRET` to the same 32+ character value on the web and collaboration services in production. Development uses a dev-only fallback. See `docs/sharing.md`, `docs/api.md`, and `docs/deployment.md` for the flow, routes, and deploy order.
 
