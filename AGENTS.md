@@ -83,6 +83,14 @@ https://<host>/view/<deckId>/<viewToken>
 
 A view link `/d/<deckId>#<viewToken>` maps to the same path with the token moved from the fragment into the path. Add `?lang=en` or `?lang=el` to select the interface language. PIN-protected decks still require the view PIN, and edit tokens are rejected on this route.
 
+An integration that only stores a deck id and the six-digit view PIN can construct a single-request read-only URL:
+
+```text
+https://<host>/view-ro/<deckId>/<viewPin>
+```
+
+This route authenticates the PIN on the server during the get and always issues the viewer role. It rejects the edit PIN, opens open decks without a PIN check, and is rate-limited per IP and per deck (`VIEW_PIN_IP_RATE_LIMIT`, `VIEW_PIN_DECK_RATE_LIMIT`) because the PIN is the only secret. The PIN appears in request paths, so responses set `no-store`, `no-referrer`, and `X-Robots-Tag: noindex`; prefer `/view/<deckId>/<viewToken>` when the URL must stay secret.
+
 ## OpenSpec changes
 
 - Use `/opsx-propose` to create planning artifacts, `/opsx-apply` to implement them, and `/opsx-archive` after the pull request is merged.

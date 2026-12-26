@@ -38,10 +38,14 @@ export function apiError(
   return jsonResponse({ error }, { status, headers: options.headers });
 }
 
-export function getClientIp(request: Request): string {
-  const forwarded = request.headers.get("x-forwarded-for");
+export function getClientIpFromHeaders(headerStore: Headers): string {
+  const forwarded = headerStore.get("x-forwarded-for");
   if (forwarded) return forwarded.split(",")[0]?.trim() || "unknown";
-  return request.headers.get("x-real-ip") ?? "unknown";
+  return headerStore.get("x-real-ip") ?? "unknown";
+}
+
+export function getClientIp(request: Request): string {
+  return getClientIpFromHeaders(request.headers);
 }
 
 export function getBearerToken(request: Request): string | null {

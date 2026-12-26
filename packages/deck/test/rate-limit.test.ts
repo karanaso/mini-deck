@@ -60,4 +60,27 @@ describe("rate limiter", () => {
     limiter.reset("a");
     expect(limiter.take("a").allowed).toBe(true);
   });
+
+  it("refunds consumed budget and caps at capacity", () => {
+    const limiter = new RateLimiter({
+      capacity: 2,
+      refillPerSecond: 1,
+      now: () => 0,
+    });
+
+    expect(limiter.take("ip").allowed).toBe(true);
+    expect(limiter.take("ip").allowed).toBe(true);
+    expect(limiter.take("ip").allowed).toBe(false);
+
+    limiter.refund("ip");
+    expect(limiter.take("ip").allowed).toBe(true);
+
+    limiter.refund("ip", 5);
+    expect(limiter.take("ip").allowed).toBe(true);
+    expect(limiter.take("ip").allowed).toBe(true);
+    expect(limiter.take("ip").allowed).toBe(false);
+
+    limiter.refund("never-seen");
+    expect(limiter.take("never-seen").allowed).toBe(true);
+  });
 });

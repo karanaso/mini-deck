@@ -30,15 +30,7 @@ export class RateLimiter {
   take(key: string, cost = 1): RateLimitResult {
     const now = this.now();
     const existing = this.buckets.get(key);
-    const bucket = existing ?? { tokens: this.capacity, updatedAt: now };
-    if (existing) {
-      const elapsedSeconds = Math.max(0, now - existing.updatedAt) / 1000;
-      bucket.tokens = Math.min(
-        this.capacity,
-        existing.tokens + elapsedSeconds * this.refillPerSecond,
-      );
-      bucket.updatedAt = now;
-    }
+    const bucket = this.refill(existing, now);
 
     if (bucket.tokens >= cost) {
       bucket.tokens -= cost;
@@ -51,6 +43,34 @@ export class RateLimiter {
     }
 
     this.buckets.set(key, bucket);
+    return this.rejected(bucket, cost);
+  }
+
+  /**
+   * Returns previously consumed budget, capped at the bucket's capacity.
+   * The PIN URL reserves a token before verifying and refunds it when the visit
+   * turns out to be legitimate, so concurrent guesses still consume the budget
+   * while honest opens do not.
+   */
+  refund(key: string, cost = 1): void {
+    const bucket = this.refill(this.buckets.get(key), this.now());
+    bucket.tokens = Math.min(this.capacity, bucket.tokens + cost);
+    this.buckets.set(key, bucket);
+  }
+
+  private refill(existing: Bucket | undefined, now: number): Bucket {
+    if (!existing) return { tokens: this.capacity, updatedAt: now };
+    const elapsedSeconds = Math.max(0, now - existing.updatedAt) / 1000;
+    return {
+      tokens: Math.min(
+        this.capacity,
+        existing.tokens + elapsedSeconds * this.refillPerSecond,
+      ),
+      updatedAt: now,
+    };
+  }
+
+  private rejected(bucket: Bucket, cost: number): RateLimitResult {
     const missing = cost - bucket.tokens;
     const retryAfterMs =
       this.refillPerSecond > 0

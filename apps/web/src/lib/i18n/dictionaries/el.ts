@@ -72,6 +72,9 @@ export const el: EnglishDictionary = {
   "deckShell.error.title": "Δεν μπορέσαμε να ανοίξουμε το deck",
   "deckShell.error.body":
     "Δεν ήταν δυνατή η πρόσβαση στο deck. Έλεγξε τη σύνδεσή σου και δοκίμασε ξανά.",
+  "deckShell.rateLimited.title": "Πολλές προσπάθειες",
+  "deckShell.rateLimited.body":
+    "Ο σύνδεσμος χρησιμοποιεί σύντομο PIN, οπότε οι προσπάθειες είναι περιορισμένες. Περίμενε λίγο και άνοιξέ τον ξανά.",
   "deckShell.loadingSlides": "Φόρτωση διαφανειών…",
   "deckShell.syncing": "Συγχρονισμός του deck…",
   "deckShell.reconnecting": "Επανασύνδεση στη ζωντανή συνεδρία…",

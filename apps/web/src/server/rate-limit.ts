@@ -8,6 +8,8 @@ let imageSearchLimiter: RateLimiter | null = null;
 let imageImportLimiter: RateLimiter | null = null;
 let pinAttemptLimiter: RateLimiter | null = null;
 let pinDeckAttemptLimiter: RateLimiter | null = null;
+let viewPinIpLimiter: RateLimiter | null = null;
+let viewPinDeckLimiter: RateLimiter | null = null;
 let joinLookupLimiter: RateLimiter | null = null;
 let joinCodeAttemptLimiter: RateLimiter | null = null;
 
@@ -19,6 +21,8 @@ function createLimiters(): void {
     imageImportLimiter &&
     pinAttemptLimiter &&
     pinDeckAttemptLimiter &&
+    viewPinIpLimiter &&
+    viewPinDeckLimiter &&
     joinLookupLimiter &&
     joinCodeAttemptLimiter
   ) {
@@ -48,6 +52,14 @@ function createLimiters(): void {
   pinDeckAttemptLimiter = new RateLimiter({
     capacity: env.PIN_DECK_ATTEMPT_RATE_LIMIT,
     refillPerSecond: env.PIN_DECK_ATTEMPT_RATE_LIMIT / 60,
+  });
+  viewPinIpLimiter = new RateLimiter({
+    capacity: env.VIEW_PIN_IP_RATE_LIMIT,
+    refillPerSecond: env.VIEW_PIN_IP_RATE_LIMIT / 60,
+  });
+  viewPinDeckLimiter = new RateLimiter({
+    capacity: env.VIEW_PIN_DECK_RATE_LIMIT,
+    refillPerSecond: env.VIEW_PIN_DECK_RATE_LIMIT / 60,
   });
   joinLookupLimiter = new RateLimiter({
     capacity: env.JOIN_LOOKUP_RATE_LIMIT,
@@ -89,6 +101,16 @@ export function getPinDeckAttemptLimiter(): RateLimiter {
   return pinDeckAttemptLimiter as RateLimiter;
 }
 
+export function getViewPinIpLimiter(): RateLimiter {
+  createLimiters();
+  return viewPinIpLimiter as RateLimiter;
+}
+
+export function getViewPinDeckLimiter(): RateLimiter {
+  createLimiters();
+  return viewPinDeckLimiter as RateLimiter;
+}
+
 export function getJoinLookupLimiter(): RateLimiter {
   createLimiters();
   return joinLookupLimiter as RateLimiter;
@@ -106,6 +128,8 @@ export function resetRateLimitersForTests(): void {
   imageImportLimiter?.reset();
   pinAttemptLimiter?.reset();
   pinDeckAttemptLimiter?.reset();
+  viewPinIpLimiter?.reset();
+  viewPinDeckLimiter?.reset();
   joinLookupLimiter?.reset();
   joinCodeAttemptLimiter?.reset();
   deckCreateLimiter = null;
@@ -114,6 +138,8 @@ export function resetRateLimitersForTests(): void {
   imageImportLimiter = null;
   pinAttemptLimiter = null;
   pinDeckAttemptLimiter = null;
+  viewPinIpLimiter = null;
+  viewPinDeckLimiter = null;
   joinLookupLimiter = null;
   joinCodeAttemptLimiter = null;
 }

@@ -70,6 +70,9 @@ const enMessages = {
   "deckShell.error.title": "We couldn't open the deck",
   "deckShell.error.body":
     "We couldn't reach the deck. Check your connection and try again.",
+  "deckShell.rateLimited.title": "Too many attempts",
+  "deckShell.rateLimited.body":
+    "This link uses a short PIN, so attempts are limited. Wait a moment, then open it again.",
   "deckShell.loadingSlides": "Loading slides…",
   "deckShell.syncing": "Syncing the deck…",
   "deckShell.reconnecting": "Reconnecting to the live session…",

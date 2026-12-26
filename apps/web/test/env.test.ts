@@ -5,6 +5,8 @@ import { getServerEnv, resetServerEnvForTests } from "@/server/env";
 const rateLimitKeys = [
   "PIN_ATTEMPT_RATE_LIMIT",
   "PIN_DECK_ATTEMPT_RATE_LIMIT",
+  "VIEW_PIN_IP_RATE_LIMIT",
+  "VIEW_PIN_DECK_RATE_LIMIT",
   "JOIN_LOOKUP_RATE_LIMIT",
   "JOIN_CODE_ATTEMPT_RATE_LIMIT",
 ] as const;
@@ -40,6 +42,8 @@ describe("server environment rate limits", () => {
 
     expect(env.PIN_ATTEMPT_RATE_LIMIT).toBe(1000);
     expect(env.PIN_DECK_ATTEMPT_RATE_LIMIT).toBe(1000);
+    expect(env.VIEW_PIN_IP_RATE_LIMIT).toBe(10);
+    expect(env.VIEW_PIN_DECK_RATE_LIMIT).toBe(30);
     expect(env.JOIN_LOOKUP_RATE_LIMIT).toBe(1000);
     expect(env.JOIN_CODE_ATTEMPT_RATE_LIMIT).toBe(1000);
   });
@@ -47,11 +51,14 @@ describe("server environment rate limits", () => {
   it("keeps explicit overrides", () => {
     clearRateLimitEnv();
     process.env.PIN_ATTEMPT_RATE_LIMIT = "25";
+    process.env.VIEW_PIN_IP_RATE_LIMIT = "3";
     resetServerEnvForTests();
 
     const env = getServerEnv();
 
     expect(env.PIN_ATTEMPT_RATE_LIMIT).toBe(25);
     expect(env.PIN_DECK_ATTEMPT_RATE_LIMIT).toBe(1000);
+    expect(env.VIEW_PIN_IP_RATE_LIMIT).toBe(3);
+    expect(env.VIEW_PIN_DECK_RATE_LIMIT).toBe(30);
   });
 });

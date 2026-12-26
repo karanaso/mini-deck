@@ -1,11 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
-import { ArrowLeft, Loader2, LockKeyhole, RefreshCcw } from "lucide-react";
+import { Loader2, RefreshCcw } from "lucide-react";
 
 import type { Role } from "@mini-deck/deck";
 
+import { DeckNotFound } from "@/components/deck-not-found";
 import { DeckProvider } from "@/components/editor/deck-provider";
 import { DeletionGuardProvider } from "@/components/editor/deletion-guard";
 import { EditorWorkspace } from "@/components/editor/editor-workspace";
@@ -37,28 +37,62 @@ type LoadState =
       linkToken: string | null;
     };
 
+export interface DeckLoaderInitialSession {
+  title: string;
+  role: Role;
+  protected: boolean;
+  token: string;
+}
+
+function buildInitialState(
+  initialSession: DeckLoaderInitialSession | undefined,
+  requiredRole: Role | undefined,
+): LoadState {
+  if (!initialSession) return { status: "loading" };
+  if (requiredRole && initialSession.role !== requiredRole) {
+    return { status: "not-found" };
+  }
+  return {
+    status: "ready",
+    session: {
+      role: initialSession.role,
+      title: initialSession.title,
+      protected: initialSession.protected,
+    },
+    token: initialSession.token,
+    linkToken: null,
+  };
+}
+
 export function DeckLoader({
   deckId,
   linkToken: entryToken,
   requiredRole,
+  initialSession,
 }: {
   deckId: string;
   linkToken?: string;
   requiredRole?: Role;
+  /** A session resolved by the server, so the loader opens without requesting one. */
+  initialSession?: DeckLoaderInitialSession;
 }) {
   const { t } = useI18n();
-  const [state, setState] = useState<LoadState>({ status: "loading" });
+  const hasInitialSession = initialSession !== undefined;
+  const [state, setState] = useState<LoadState>(() =>
+    buildInitialState(initialSession, requiredRole),
+  );
   const [attempt, setAttempt] = useState(0);
   const hasEntryToken = entryToken !== undefined;
 
   useEffect(() => {
-    if (hasEntryToken) return;
+    if (hasEntryToken || hasInitialSession) return;
     const handleHashChange = () => setAttempt((value) => value + 1);
     window.addEventListener("hashchange", handleHashChange);
     return () => window.removeEventListener("hashchange", handleHashChange);
-  }, [hasEntryToken]);
+  }, [hasEntryToken, hasInitialSession]);
 
   useEffect(() => {
+    if (hasInitialSession) return;
     let active = true;
     const linkToken = hasEntryToken
       ? entryToken.trim() || null
@@ -174,7 +208,7 @@ export function DeckLoader({
     return () => {
       active = false;
     };
-  }, [deckId, attempt, hasEntryToken, entryToken, requiredRole]);
+  }, [deckId, attempt, hasEntryToken, hasInitialSession, entryToken, requiredRole]);
 
   function handleUnlocked(result: UnlockResult, linkToken: string): void {
     if (requiredRole && result.role !== requiredRole) {
@@ -231,27 +265,7 @@ export function DeckLoader({
   }
 
   if (state.status === "not-found") {
-    return (
-      <main className="flex min-h-screen items-center justify-center px-6">
-        <div className="w-full max-w-md rounded-3xl border border-slate-200 bg-white p-8 text-center shadow-sm">
-          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-100">
-            <LockKeyhole className="h-5 w-5 text-slate-600" />
-          </div>
-          <h1 className="mt-5 text-2xl font-semibold tracking-tight text-slate-950">
-            {t("deckShell.invalid.title")}
-          </h1>
-          <p className="mt-3 text-sm leading-6 text-slate-600">
-            {t("deckShell.invalid.body")}
-          </p>
-          <Button asChild className="mt-6">
-            <Link href="/">
-              <ArrowLeft className="h-4 w-4" />
-              {t("common.backToMiniDeck")}
-            </Link>
-          </Button>
-        </div>
-      </main>
-    );
+    return <DeckNotFound />;
   }
 
   if (state.status === "error") {

@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 
 import {
   createDeck,
+  createOpenDeck,
   getEditUrlFromShare,
   getViewUrl,
   openDeck,
@@ -178,6 +179,77 @@ test("path view URL rejects edit, tampered, and unknown credentials", async ({ p
   unknown.pathname = `/view/does-not-exist/${unknown.pathname.split("/").pop()}`;
   await page.goto(unknown.toString(), { waitUntil: "domcontentloaded" });
   await expect(page.getByText("This link can't open the deck")).toBeVisible();
+});
+
+test("read-only PIN URL opens the viewer in one request and sets protective headers", async ({
+  page,
+  browser,
+}) => {
+  const deck = await createDeck(page);
+
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const viewer = await context.newPage();
+  const sessionRequests: string[] = [];
+  viewer.on("request", (request) => {
+    if (request.url().includes(`/api/decks/${deck.deckId}/session`)) {
+      sessionRequests.push(request.url());
+    }
+  });
+
+  const pinUrl = `/view-ro/${encodeURIComponent(deck.deckId)}/${encodeURIComponent(deck.viewPin)}`;
+  const response = await viewer.goto(pinUrl, { waitUntil: "networkidle" });
+  expect(response).not.toBeNull();
+
+  const headers = response!.headers();
+  expect(headers["referrer-policy"]).toBe("no-referrer");
+  expect(headers["cache-control"]).toBe("no-store");
+  expect(headers["x-robots-tag"]).toBe("noindex");
+
+  await waitForDeckReady(viewer, "viewer");
+  await expect(viewer.getByTestId("share-button")).toHaveCount(0);
+  await expect(viewer.getByTestId("tool-select")).toHaveCount(0);
+  await expect(viewer.getByTestId("present-button")).toBeVisible();
+  await expect(viewer.getByTestId("export-menu")).toBeVisible();
+  expect(new URL(viewer.url()).pathname).toBe(pinUrl);
+  expect(sessionRequests).toHaveLength(0);
+
+  await viewer.goto("/", { waitUntil: "networkidle" });
+  await expect(viewer.getByTestId("recent-deck")).toHaveCount(0);
+  await context.close();
+});
+
+test("read-only PIN URL rejects the edit PIN, malformed PINs, and wrong PINs", async ({
+  page,
+}) => {
+  const deck = await createDeck(page);
+  const base = `/view-ro/${encodeURIComponent(deck.deckId)}`;
+  const wrongPin = deck.viewPin === "000000" ? "111111" : "000000";
+
+  for (const pin of [deck.editPin, "12345", wrongPin]) {
+    await page.goto(`${base}/${pin}`, { waitUntil: "domcontentloaded" });
+    await expect(page.getByText("This link can't open the deck")).toBeVisible();
+    await expect(page.getByTestId("editor-workspace")).toHaveCount(0);
+  }
+
+  await page.goto("/view-ro/does-not-exist/123456", { waitUntil: "domcontentloaded" });
+  await expect(page.getByText("This link can't open the deck")).toBeVisible();
+});
+
+test("read-only PIN URL opens an open deck without checking the PIN", async ({
+  page,
+  browser,
+}) => {
+  const deck = await createOpenDeck(page);
+
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const viewer = await context.newPage();
+  await viewer.goto(`/view-ro/${encodeURIComponent(deck.deckId)}/000000`, {
+    waitUntil: "networkidle",
+  });
+
+  await waitForDeckReady(viewer, "viewer");
+  await expect(viewer.getByTestId("share-button")).toHaveCount(0);
+  await context.close();
 });
 
 test("clicking a recent deck reopens its editor", async ({ page }) => {

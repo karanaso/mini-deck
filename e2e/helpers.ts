@@ -129,7 +129,7 @@ export async function waitForDeckReady(
     .waitFor({ timeout: 15_000 });
 
   if (await gate.isVisible().catch(() => false)) {
-    const deckId = page.url().match(/\/(?:d|view)\/([^#/?]+)/u)?.[1];
+    const deckId = page.url().match(/\/(?:d|view|view-ro)\/([^#/?]+)/u)?.[1];
     const access = deckId ? accessByDeck.get(deckId) : undefined;
     if (!access) throw new Error(`No PIN recorded for deck ${deckId ?? page.url()}`);
     const input = page.getByTestId("pin-input");
