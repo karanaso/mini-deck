@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 import {
   addSlide,
@@ -17,6 +17,29 @@ import {
   selectElement,
   setNativeValue,
 } from "./helpers";
+
+async function beginSlideDrag(
+  page: Page,
+  fromIndex: number,
+  targetIndex: number,
+  placement: "before" | "after" | "past-end",
+) {
+  const handleBox = await page.getByTestId(`reorder-handle-${fromIndex}`).boundingBox();
+  const targetBox = await page.getByTestId(`slide-${targetIndex}`).boundingBox();
+  if (!handleBox || !targetBox) throw new Error("Slide rail controls are not visible");
+  const x = handleBox.x + handleBox.width / 2;
+  const startY = handleBox.y + handleBox.height / 2;
+  const endY =
+    placement === "before"
+      ? targetBox.y + targetBox.height * 0.25
+      : placement === "after"
+        ? targetBox.y + targetBox.height * 0.75
+        : targetBox.y + targetBox.height + 24;
+  await page.mouse.move(x, startY);
+  await page.mouse.down();
+  await page.mouse.move(x, endY, { steps: 10 });
+  return { endY, x };
+}
 
 test("edits text, shapes, styles, transforms, undo, and slides", async ({ page }) => {
   const errors = collectPageErrors(page);
@@ -154,7 +177,70 @@ test("presents slides and returns to the presented slide", async ({ page }) => {
   await expect(page.getByTestId("slide-0")).toHaveAttribute("data-current", "true");
 });
 
-test("reorders slides and keeps their content together", async ({ page }) => {
+test("clones a specific slide and keeps its content together", async ({ page }) => {
+  await createDeck(page);
+  const labels = [
+    "Slide one",
+    "Slide two",
+    "Slide three",
+    "Slide four",
+    "Slide five",
+  ];
+  await addText(page, { x: 320, y: 260 }, labels[0]);
+  for (const label of labels.slice(1)) {
+    await addSlide(page);
+    await addText(page, { x: 320, y: 260 }, label);
+  }
+  await expect(page.locator('[data-testid^="slide-"]')).toHaveCount(5);
+
+  // Keyboard navigation reaches the per-slide clone control.
+  const slideThree = page.getByTestId("slide-2");
+  const slideThreeSelect = slideThree.getByRole("button", { name: "Go to slide 3" });
+  await slideThreeSelect.focus();
+  await page.keyboard.press("Tab");
+  await expect(page.getByTestId("clone-slide-2")).toBeFocused();
+  await page.keyboard.press("Enter");
+
+  await expect(page.locator('[data-testid^="slide-"]')).toHaveCount(6);
+  await expect(page.getByTestId("slide-3")).toHaveAttribute("data-current", "true");
+  await expect(page.locator('[data-testid="element-list"] button').first()).toHaveAttribute(
+    "data-element-text",
+    "Slide three",
+  );
+
+  const expectedOrder = [
+    "Slide one",
+    "Slide two",
+    "Slide three",
+    "Slide three",
+    "Slide four",
+    "Slide five",
+  ];
+  for (const [index, label] of expectedOrder.entries()) {
+    await page.getByTestId(`slide-${index}`).getByRole("button", { name: /^Go to slide/ }).click();
+    await expect(page.locator('[data-testid="element-list"] button').first()).toHaveAttribute(
+      "data-element-text",
+      label,
+    );
+  }
+
+  await page.keyboard.press("Control+z");
+  await expect(page.locator('[data-testid^="slide-"]')).toHaveCount(5);
+  await page.getByTestId("slide-2").getByRole("button", { name: "Go to slide 3" }).click();
+  await expect(page.locator('[data-testid="element-list"] button').first()).toHaveAttribute(
+    "data-element-text",
+    "Slide three",
+  );
+  await page.getByTestId("slide-3").getByRole("button", { name: "Go to slide 4" }).click();
+  await expect(page.locator('[data-testid="element-list"] button').first()).toHaveAttribute(
+    "data-element-text",
+    "Slide four",
+  );
+});
+
+test("reorders slides with the pointer and keeps their content together", async ({
+  page,
+}) => {
   await createDeck(page);
   await addText(page, { x: 320, y: 260 }, "Slide one text");
   await addSlide(page);
@@ -164,12 +250,158 @@ test("reorders slides and keeps their content together", async ({ page }) => {
     "Slide two text",
   );
 
-  await page.getByTestId("slide-1").dragTo(page.getByTestId("slide-0"));
+  await beginSlideDrag(page, 1, 0, "before");
+  await expect(page.getByTestId("reorder-indicator")).toHaveAttribute(
+    "data-placement",
+    "before",
+  );
+  await page.mouse.up();
   await expect(page.getByTestId("slide-0")).toHaveAttribute("data-current", "true");
   await expect(page.locator('[data-testid="element-list"] button').first()).toHaveAttribute(
     "data-element-text",
     "Slide two text",
   );
+});
+
+test("shows drag insertion feedback, drops past the end, and cancels on Escape", async ({
+  page,
+}) => {
+  await createDeck(page);
+  const labels = ["One", "Two", "Three", "Four"];
+  await addText(page, { x: 320, y: 260 }, labels[0]);
+  for (const label of labels.slice(1)) {
+    await addSlide(page);
+    await addText(page, { x: 320, y: 260 }, label);
+  }
+
+  // Drag slide 3 above slide 1.
+  await beginSlideDrag(page, 2, 0, "before");
+  await expect(page.getByTestId("reorder-indicator")).toBeVisible();
+  await expect(page.getByTestId("reorder-indicator")).toHaveAttribute(
+    "data-placement",
+    "before",
+  );
+  await page.mouse.up();
+  await expect(page.getByTestId("slide-0").getByRole("button", { name: "Go to slide 1" })).toBeVisible();
+
+  const labelsAfterFirstDrag = ["Three", "One", "Two", "Four"];
+  for (const [index, label] of labelsAfterFirstDrag.entries()) {
+    await page
+      .getByTestId(`slide-${index}`)
+      .getByRole("button", { name: new RegExp(`^Go to slide ${index + 1}$`) })
+      .click();
+    await expect(page.locator('[data-testid="element-list"] button').first()).toHaveAttribute(
+      "data-element-text",
+      label,
+    );
+  }
+
+  // Drag the first slide past the last slide.
+  await beginSlideDrag(page, 0, 3, "past-end");
+  await expect(page.getByTestId("reorder-indicator")).toHaveAttribute(
+    "data-placement",
+    "after",
+  );
+  await page.mouse.up();
+  const labelsAfterEndDrop = ["One", "Two", "Four", "Three"];
+  for (const [index, label] of labelsAfterEndDrop.entries()) {
+    await page
+      .getByTestId(`slide-${index}`)
+      .getByRole("button", { name: new RegExp(`^Go to slide ${index + 1}$`) })
+      .click();
+    await expect(page.locator('[data-testid="element-list"] button').first()).toHaveAttribute(
+      "data-element-text",
+      label,
+    );
+  }
+
+  // Cancel an in-progress drag with Escape.
+  await beginSlideDrag(page, 0, 1, "after");
+  await expect(page.getByTestId("reorder-indicator")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("reorder-indicator")).toHaveCount(0);
+  await page.mouse.up();
+  for (const [index, label] of labelsAfterEndDrop.entries()) {
+    await page
+      .getByTestId(`slide-${index}`)
+      .getByRole("button", { name: new RegExp(`^Go to slide ${index + 1}$`) })
+      .click();
+    await expect(page.locator('[data-testid="element-list"] button').first()).toHaveAttribute(
+      "data-element-text",
+      label,
+    );
+  }
+});
+
+test("reorders slides with the keyboard without nudging selected elements", async ({
+  page,
+}) => {
+  await createDeck(page);
+  const labels = ["One", "Two", "Three", "Four"];
+  await addText(page, { x: 320, y: 260 }, labels[0]);
+  for (const label of labels.slice(1)) {
+    await addSlide(page);
+    await addText(page, { x: 320, y: 260 }, label);
+  }
+  await page.getByTestId("slide-0").getByRole("button", { name: "Go to slide 1" }).click();
+  await selectElement(page, 0);
+  const element = page.locator('[data-testid="element-list"] button').first();
+  const position = async () => ({
+    x: await element.getAttribute("data-element-x"),
+    y: await element.getAttribute("data-element-y"),
+  });
+  const originalPosition = await position();
+
+  // Boundary shortcuts on the first slide do nothing and never nudge elements.
+  const firstSlide = page.getByTestId("slide-0").getByRole("button", {
+    name: "Go to slide 1",
+  });
+  await firstSlide.focus();
+  await page.keyboard.press("Alt+ArrowUp");
+  await expect(firstSlide).toBeFocused();
+  expect(await position()).toEqual(originalPosition);
+  await page.getByTestId("clone-slide-0").focus();
+  await page.keyboard.press("Alt+ArrowUp");
+  expect(await position()).toEqual(originalPosition);
+
+  // The shortcut also works while the clone control is focused.
+  const slideFourClone = page.getByTestId("clone-slide-3");
+  await slideFourClone.focus();
+  await page.keyboard.press("Alt+ArrowUp");
+  await expect(
+    page.getByTestId("slide-2").getByRole("button", { name: "Go to slide 3" }),
+  ).toBeFocused();
+  expect(await position()).toEqual(originalPosition);
+
+  await page.keyboard.press("Alt+ArrowUp");
+  await expect(
+    page.getByTestId("slide-1").getByRole("button", { name: "Go to slide 2" }),
+  ).toBeFocused();
+  await page.keyboard.press("Alt+ArrowDown");
+  await expect(
+    page.getByTestId("slide-2").getByRole("button", { name: "Go to slide 3" }),
+  ).toBeFocused();
+  expect(await position()).toEqual(originalPosition);
+
+  const lastSlide = page.getByTestId("slide-3").getByRole("button", {
+    name: "Go to slide 4",
+  });
+  await lastSlide.focus();
+  await page.keyboard.press("Alt+ArrowDown");
+  await expect(lastSlide).toBeFocused();
+  expect(await position()).toEqual(originalPosition);
+
+  const expectedOrder = ["One", "Two", "Four", "Three"];
+  for (const [index, label] of expectedOrder.entries()) {
+    await page
+      .getByTestId(`slide-${index}`)
+      .getByRole("button", { name: new RegExp(`^Go to slide ${index + 1}$`) })
+      .click();
+    await expect(page.locator('[data-testid="element-list"] button').first()).toHaveAttribute(
+      "data-element-text",
+      label,
+    );
+  }
 });
 
 test("draws, styles, and shares the extended shape library", async ({ page, browser }) => {
@@ -260,8 +492,11 @@ test("inserts, edits, and shares an emoji text element", async ({ page, browser 
   ).toHaveAttribute("data-element-text", "😀🎉");
 });
 
-test("viewers cannot draw shapes or insert emoji", async ({ page, browser }) => {
+test("viewers cannot draw shapes, clone, or reorder slides", async ({ page, browser }) => {
   await createDeck(page);
+  await addText(page, { x: 320, y: 260 }, "Viewer one");
+  await addSlide(page);
+  await addText(page, { x: 320, y: 260 }, "Viewer two");
   const viewUrl = await getViewUrl(page);
 
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
@@ -269,6 +504,16 @@ test("viewers cannot draw shapes or insert emoji", async ({ page, browser }) => 
   await openDeck(viewer, viewUrl, "viewer");
   await expect(viewer.getByTestId("tool-shapes")).toHaveCount(0);
   await expect(viewer.getByTestId("tool-emoji")).toHaveCount(0);
+  await expect(viewer.locator('[data-testid^="clone-slide-"]')).toHaveCount(0);
+  await expect(viewer.locator('[data-testid^="reorder-handle-"]')).toHaveCount(0);
+
+  const secondSlide = viewer.getByTestId("slide-1").getByRole("button", { name: "Go to slide 2" });
+  await secondSlide.focus();
+  await viewer.keyboard.press("Alt+ArrowUp");
+  await viewer.getByTestId("slide-0").getByRole("button", { name: "Go to slide 1" }).click();
+  await expect(
+    viewer.locator('[data-testid="element-list"] button').first(),
+  ).toHaveAttribute("data-element-text", "Viewer one");
   await context.close();
 });
 

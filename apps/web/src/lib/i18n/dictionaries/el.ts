@@ -145,10 +145,18 @@ export const el: EnglishDictionary = {
   "editor.slides": "Διαφάνειες",
   "editor.addSlide": "Προσθήκη διαφάνειας",
   "editor.duplicateSlide": "Διπλότυπη διαφάνεια",
+  "editor.cloneSlide": "Κλωνοποίηση διαφάνειας {number}",
+  "editor.cloneSlideSuccess": "Η διαφάνεια κλωνοποιήθηκε",
+  "editor.cloneSlideError": "Δεν ήταν δυνατή η κλωνοποίηση της διαφάνειας",
   "editor.deleteSlide": "Διαγραφή διαφάνειας",
   "editor.goToSlide": "Μετάβαση στη διαφάνεια {number}",
+  "editor.reorderInstructions":
+    "Σύρε για αναδιάταξη. Πάτησε Alt+↑ ή Alt+↓ για μετακίνηση της διαφάνειας.",
+  "editor.slideReorderStatus": "Η διαφάνεια {from} μετακινήθηκε στη θέση {to}",
   "editor.slideDeleted": "Η διαφάνεια διαγράφηκε",
   "editor.lastSlideError": "Ένα deck χρειάζεται τουλάχιστον μία διαφάνεια",
+  "editor.slideLimitError":
+    "Το deck έχει φτάσει στο μέγιστο αριθμό διαφανειών",
   "editor.addSlideError": "Δεν ήταν δυνατή η προσθήκη διαφάνειας",
   "editor.duplicateSlideError":
     "Δεν ήταν δυνατός ο διπλασιασμός της διαφάνειας",

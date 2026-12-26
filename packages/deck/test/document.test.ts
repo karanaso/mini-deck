@@ -81,6 +81,94 @@ describe("slides", () => {
     const doc = createInitialDeckDoc();
     expect(() => deleteSlide(doc, getOrderedSlideIds(doc)[0])).toThrow(LastSlideError);
   });
+
+  it("moves slides to the ends and treats out-of-range moves as no-ops", () => {
+    const doc = createInitialDeckDoc();
+    const ids = [getOrderedSlideIds(doc)[0]];
+    for (let index = 0; index < 4; index += 1) {
+      ids.push(createSlide(doc, ids[ids.length - 1]));
+    }
+    expect(getOrderedSlideIds(doc)).toEqual(ids);
+
+    reorderSlide(doc, ids[0], 4);
+    expect(getOrderedSlideIds(doc)).toEqual([ids[1], ids[2], ids[3], ids[4], ids[0]]);
+
+    reorderSlide(doc, ids[0], 0);
+    expect(getOrderedSlideIds(doc)).toEqual([ids[0], ids[1], ids[2], ids[3], ids[4]]);
+
+    reorderSlide(doc, ids[4], -10);
+    expect(getOrderedSlideIds(doc)).toEqual([ids[4], ids[0], ids[1], ids[2], ids[3]]);
+
+    reorderSlide(doc, ids[4], 99);
+    expect(getOrderedSlideIds(doc)).toEqual([ids[0], ids[1], ids[2], ids[3], ids[4]]);
+
+    reorderSlide(doc, ids[2], 2);
+    expect(getOrderedSlideIds(doc)).toEqual([ids[0], ids[1], ids[2], ids[3], ids[4]]);
+
+    reorderSlide(doc, "missing-slide", 0);
+    expect(getOrderedSlideIds(doc)).toEqual([ids[0], ids[1], ids[2], ids[3], ids[4]]);
+  });
+
+  it("clones a middle slide of five in place with content and ownership", () => {
+    const doc = createInitialDeckDoc();
+    const ids = [getOrderedSlideIds(doc)[0]];
+    for (let index = 0; index < 4; index += 1) {
+      ids.push(createSlide(doc, ids[ids.length - 1]));
+    }
+    const originalOwner = { id: "owner-a", name: "Alice" };
+    const cloner = { id: "owner-b", name: "Bob" };
+    const sourceId = ids[2];
+    const sourceSlide = getSlide(doc, sourceId);
+    if (!sourceSlide) throw new Error("Expected source slide");
+    sourceSlide.set("background", "#fef3c7");
+    sourceSlide.set("ownerId", originalOwner.id);
+    sourceSlide.set("ownerName", originalOwner.name);
+    setSlideTransition(doc, sourceId, "push");
+    createTextElement(doc, sourceId, { text: "Middle slide" });
+    addElement(doc, sourceId, {
+      id: "middle-rect",
+      type: "rect",
+      x: 10,
+      y: 20,
+      width: 100,
+      height: 80,
+      rotation: 0,
+      opacity: 1,
+      fill: "#ef4444",
+      stroke: "#111827",
+      strokeWidth: 2,
+      cornerRadius: 0,
+    });
+
+    const copyId = duplicateSlide(doc, sourceId, cloner);
+    const ordered = getOrderedSlideIds(doc);
+    expect(ordered).toEqual([
+      ids[0],
+      ids[1],
+      ids[2],
+      copyId,
+      ids[3],
+      ids[4],
+    ]);
+
+    const source = getSlideData(doc, sourceId);
+    const copy = getSlideData(doc, copyId);
+    expect(copy).not.toBeNull();
+    expect(copy?.background).toBe("#fef3c7");
+    expect(copy?.transition).toBe("push");
+    expect(copy?.owner).toEqual(cloner);
+    expect(copy?.elements.map((element) => element.type)).toEqual(["text", "rect"]);
+    expect(copy?.elements.map((element) => element.id)).not.toEqual(
+      source?.elements.map((element) => element.id),
+    );
+    expect(copy?.elements.every((element) => element.owner?.id === cloner.id)).toBe(true);
+    expect(copy?.elements[0]).toMatchObject({
+      type: "text",
+      text: "Middle slide",
+      x: source?.elements[0].x,
+      y: source?.elements[0].y,
+    });
+  });
 });
 
 describe("slide transitions", () => {

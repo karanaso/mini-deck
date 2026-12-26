@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  DeckLimitError,
   MAX_ELEMENTS_PER_DECK,
   MAX_SLIDES,
   MAX_TEXT_LENGTH,
@@ -10,6 +11,7 @@ import {
   createInitialDeckDoc,
   createSlide,
   createTextElement,
+  duplicateSlide,
   getDeckTitle,
   getOrderedSlideIds,
   setDeckTitle,
@@ -59,6 +61,10 @@ describe("deck limits", () => {
     }
     expect(getOrderedSlideIds(doc)).toHaveLength(MAX_SLIDES);
     expect(() => createSlide(doc, last)).toThrow(/at most 100 slides/u);
+    const before = getOrderedSlideIds(doc);
+    expect(() => duplicateSlide(doc, last)).toThrow(DeckLimitError);
+    expect(() => duplicateSlide(doc, last)).toThrow(/at most 100 slides/u);
+    expect(getOrderedSlideIds(doc)).toEqual(before);
   });
 
   it("limits a deck to 2,000 elements", () => {
